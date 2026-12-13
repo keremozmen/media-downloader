@@ -266,7 +266,17 @@ public partial class MainWindow : Window
             VideoPreset.SelectedIndex=0;
             FormatPicker.SelectedItem="MP4"; EncodeVideo.IsChecked=false;
             AddAndVerify();
-            App.WriteSmokeResult("PASS: audio, manual video, all TV presets, non-encoded video, queue layout, progress, live activity bubble and window icon.");
+            var spotJob=new Job("https://open.spotify.com/playlist/test","MP3","En iyi",folder,true);
+            var spotTracker=new QueueProgress(spotJob);
+            spotJob.ResetProgress(); SetActivity(spotJob,1,1);
+            if(!spotTracker.Accept("BOXY_META {\"total\":118,\"seconds\":15}") || spotJob.Total!=118 ||
+                !spotJob.Indeterminate || !ActivityDetail.Text.Contains("118") || !ActivityDetail.Text.Contains("15 sn"))
+                throw new InvalidOperationException("Spotify metadata ilerlemesi doğrulanamadı.");
+            var metadataArgs=Engine.SpotifyMetadataArgs(spotJob.Url,"test.spotdl","ffmpeg.exe");
+            if(!metadataArgs.Contains("%(message)a") || metadataArgs.Last()!="--lyrics")
+                throw new InvalidOperationException("Spotify güvenli log/metadata seçenekleri eksik.");
+            FinishActivity("Test tamamlandı","1/1",100);
+            App.WriteSmokeResult("PASS: queue, all TV presets, progress, activity bubble, icon, Spotify metadata status and safe log args.");
             Application.Current.Shutdown(0);
         }
         catch(Exception ex)
@@ -337,7 +347,7 @@ public partial class MainWindow : Window
         string ordinal=job.Total>0 && job.CurrentIndex>0 ? $"Parça / video {job.CurrentIndex}/{job.Total}" : "Liste bilgileri alınıyor";
         ActivityHeading.Text=$"Kuyruk {activityPosition}/{activityTotal} · {job.CollectionTitle}";
         ActivityHeading.ToolTip=ActivityHeading.Text;
-        ActivityDetail.Text=$"{ordinal} · {job.CurrentTitle} · {job.Status}";
+        ActivityDetail.Text=$"{ordinal} · {job.CurrentTitle} · {job.TransferText}";
         ActivityDetail.ToolTip=ActivityDetail.Text;
         ActivityPercent.Text=job.CurrentPercent;
         ActivityProgress.IsIndeterminate=job.Indeterminate;

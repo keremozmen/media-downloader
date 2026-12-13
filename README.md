@@ -1,4 +1,4 @@
-# Media Downloader · v0.6.0
+# Media Downloader · v0.6.1
 
 Windows 10/11 x64 için yerel, Türkçe medya indirme arayüzü. .NET 10 WPF'nin Microsoft Fluent teması, Windows sistem teması, açık/koyu seçenekleri, kart tabanlı düzen ve canlı indirme kuyruğu kullanılır.
 
@@ -37,3 +37,6 @@ Kuyruk kartlarındaki görüntüleme bağlamaları tek yönlüdür. Geçersiz fo
 
 ## v0.6.0 — Yeni kimlik ve canlı bildirim
 Media Downloader adı, özel mavi indirme logosu ve çok çözünürlüklü Windows uygulama simgesi. Üstteki bildirim balonu aktif kuyruk sırasını, liste adını, aktif parça/video sırasını, başlığını ve ilerlemeyi gösterir. İşlem bitince sonuç özeti kalır. Mevcut yerel motorlar ve ayarlar korunur; önceki veri klasörü mevcutsa yeniden kullanılır. Yeni kurulumlarda %LOCALAPPDATA%\MediaDownloader kullanılır. Windows CI simgeyi ve canlı bildirimin değerlerini de çevrimdışı doğrular.
+
+## v0.6.1 — Spotify liste hazırlığı
+spotDL logları Python logging ASCII dönüşümüyle (%%(message)a) Rich'e gönderilir; gerçek Türkçe/emoji başlıkları UTF-8 JSON'dan okunur. Liste hazırlığı sırasında şarkı sözleri önceden aranmaz. Bulunan parça sayısı ve geçen süre arayüzde gösterilir. Liste hazırlığı 5 dakika, tek Spotify parçası 10 dakika ile sınırlıdır; iptal veya süre aşımında motor işlemi sonlandırılır ve hata bildirilir. Windows CI metadata bildirimini ve argümanları çevrimdışı test eder; canlı Spotify erişimi ayrı doğrulanmalıdır.

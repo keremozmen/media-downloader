@@ -76,6 +76,14 @@ internal sealed class QueueProgress
                     Item(data);
                     if (done.Add(current)) job.Completed++;
                     job.Progress=100; job.Indeterminate=false; job.TransferText="Dosya hazır"; break;
+                case "BOXY_META":
+                    int found=Number(data,"total"), seconds=Number(data,"seconds");
+                    if(found>0)job.Total=found;
+                    job.Status="Liste hazırlanıyor";
+                    job.CurrentTitle=found>0?$"{found} parça bulundu":"Spotify listesi okunuyor";
+                    job.TransferText=$"Metadata hazırlanıyor · {seconds} sn";
+                    job.Indeterminate=true;
+                    break;
                 case "BOXY_BATCH_LIST":
                     batch=true; job.CollectionTitle=Str(data,"title")??"Liste"; job.Total=Number(data,"total"); break;
                 case "BOXY_BATCH_ITEM":
