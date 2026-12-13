@@ -33,7 +33,7 @@
     </Border>
     <StackPanel>
      <TextBlock Text="Boxy Media Downloader" FontWeight="SemiBold" FontSize="27"/>
-     <TextBlock Text="MEDYA İNDİRME MERKEZİ  ·  v0.5" Style="{StaticResource Muted}"/>
+     <TextBlock Text="MEDYA İNDİRME MERKEZİ  ·  v0.5.1" Style="{StaticResource Muted}"/>
     </StackPanel>
    </StackPanel>
    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -149,28 +149,28 @@
           <StackPanel>
            <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding CollectionTitle}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding CollectionTitle}" Margin="0,0,10,0"/>
+            <TextBlock Text="{Binding CollectionTitle, Mode=OneWay}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding CollectionTitle, Mode=OneWay}" Margin="0,0,10,0"/>
             <Border Grid.Column="1" CornerRadius="5" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Padding="8,4">
-             <TextBlock Text="{Binding Status}" FontSize="12"/>
+             <TextBlock Text="{Binding Status, Mode=OneWay}" FontSize="12"/>
             </Border>
            </Grid>
-           <TextBlock Text="{Binding Details}" Style="{StaticResource Muted}" Margin="0,3,0,10"/>
+           <TextBlock Text="{Binding Details, Mode=OneWay}" Style="{StaticResource Muted}" Margin="0,3,0,10"/>
            <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding CountText}" FontWeight="SemiBold" FontSize="12"/>
-            <TextBlock Grid.Column="1" Text="{Binding OverallText}" FontSize="12"/>
+            <TextBlock Text="{Binding CountText, Mode=OneWay}" FontWeight="SemiBold" FontSize="12"/>
+            <TextBlock Grid.Column="1" Text="{Binding OverallText, Mode=OneWay}" FontSize="12"/>
            </Grid>
-           <ProgressBar Value="{Binding OverallProgress}" Maximum="100" Height="5" Margin="0,5,0,12" IsIndeterminate="{Binding OverallUnknown}"/>
+           <ProgressBar Value="{Binding OverallProgress, Mode=OneWay}" Maximum="100" Height="5" Margin="0,5,0,12" IsIndeterminate="{Binding OverallUnknown, Mode=OneWay}"/>
            <TextBlock Text="AKTİF PARÇA / VİDEO" Style="{StaticResource Muted}" FontSize="10"/>
-           <TextBlock Text="{Binding CurrentTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentTitle}" Margin="0,3,0,4"/>
+           <TextBlock Text="{Binding CurrentTitle, Mode=OneWay}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentTitle, Mode=OneWay}" Margin="0,3,0,4"/>
            <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding TransferText}" Style="{StaticResource Muted}" Margin="0,0,8,0"/>
-            <TextBlock Grid.Column="1" Text="{Binding CurrentPercent}" FontWeight="SemiBold" FontSize="12"/>
+            <TextBlock Text="{Binding TransferText, Mode=OneWay}" Style="{StaticResource Muted}" Margin="0,0,8,0"/>
+            <TextBlock Grid.Column="1" Text="{Binding CurrentPercent, Mode=OneWay}" FontWeight="SemiBold" FontSize="12"/>
            </Grid>
-           <ProgressBar Value="{Binding Progress}" Maximum="100" Height="5" Margin="0,5,0,5" IsIndeterminate="{Binding Indeterminate}"/>
-           <Button Content="{Binding FailureButtonText}" Click="ShowJobFailures" Visibility="{Binding HasFailures, Converter={StaticResource FailureVisibility}}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,7,0,2" Padding="10,6"/>
-           <TextBlock Text="{Binding Url}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Url}" Style="{StaticResource Muted}" Margin="0,5,0,0"/>
+           <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="5" Margin="0,5,0,5" IsIndeterminate="{Binding Indeterminate, Mode=OneWay}"/>
+           <Button Content="{Binding FailureButtonText, Mode=OneWay}" Click="ShowJobFailures" Visibility="{Binding HasFailures, Mode=OneWay, Converter={StaticResource FailureVisibility}}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,7,0,2" Padding="10,6"/>
+           <TextBlock Text="{Binding Url, Mode=OneWay}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Url, Mode=OneWay}" Style="{StaticResource Muted}" Margin="0,5,0,0"/>
           </StackPanel>
          </Border>
         </DataTemplate>

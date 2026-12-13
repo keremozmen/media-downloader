@@ -32,6 +32,8 @@ public partial class MainWindow : Window
         InitVideoControls();
         MediaKind.SelectedIndex = 0;
         RefreshQueue();
+        if (App.IsSmokeTest)
+            Loaded += (_,_) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(RunQueueSmokeTest));
         Closing += (_, e) => {
             if (active != null) { e.Cancel = true; MessageBox.Show(this, "Önce çalışan işlemi durdur.", "İndirme sürüyor"); }
         };
@@ -175,6 +177,7 @@ public partial class MainWindow : Window
     }
     private void SaveFolder()
     {
+        if (App.IsSmokeTest) return;
         try { Directory.CreateDirectory(Engine.Root); File.WriteAllText(SettingsPath, Folder.Text.Trim()); } catch { }
     }
     private void OpenFolder(object sender, RoutedEventArgs e)
@@ -187,11 +190,13 @@ public partial class MainWindow : Window
     {
         try
         {
-            string path = Path.GetFullPath(Folder.Text.Trim());
             if (string.IsNullOrWhiteSpace(Folder.Text)) throw new ArgumentException("Kayıt klasörünü seç.");
+            string path = Path.GetFullPath(Folder.Text.Trim());
             var urls = Links.Text.Split(new[] {'\r','\n'}, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToArray();
             if (urls.Length == 0) throw new ArgumentException("En az bir bağlantı gir.");
-            string format = (string)FormatPicker.SelectedItem, quality = (string)QualityPicker.SelectedItem;
+            string format = Pick(FormatPicker), quality = Pick(QualityPicker);
+            if (string.IsNullOrWhiteSpace(format) || string.IsNullOrWhiteSpace(quality))
+                throw new ArgumentException("Dosya formatı ve kalite / çözünürlüğü seç.");
             var video = ReadVideoSettings(format);
             if (video==null && format is ("AVI" or "MPG")) throw new ArgumentException("AVI / MPG için FFmpeg yeniden kodlama açık olmalı.");
             video?.Validate(format,quality);
@@ -202,7 +207,69 @@ public partial class MainWindow : Window
             SaveFolder(); Links.Clear(); RefreshQueue();
             StatusText.Text = batch.Length + " öğe eklendi";
         }
-        catch (Exception ex) { Report(ex.Message); }
+        catch (Exception ex)
+        {
+            if (App.IsSmokeTest) throw;
+            App.WriteDiagnostic("Kuyruğa ekleme", ex);
+            Report(ex.Message);
+            MessageBox.Show(this,ex.Message,"Kuyruğa eklenemedi",MessageBoxButton.OK,MessageBoxImage.Warning);
+        }
+    }
+    // Offline UI regression test: uses the real controls, AddJobs handler and WPF item layout.
+    private void RunQueueSmokeTest()
+    {
+        string folder=Path.Combine(Path.GetTempPath(),"BoxyQueueSmoke-"+Guid.NewGuid().ToString("N"));
+        try
+        {
+            Folder.Text=folder;
+            void AddAndVerify()
+            {
+                int old=jobs.Count;
+                Links.Text="https://www.youtube.com/watch?v=queue-smoke-test";
+                AddButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent,AddButton));
+                if(jobs.Count!=old+1)throw new InvalidOperationException("Kuyruğa öğe eklenmedi.");
+                var job=jobs.Last();
+                QueueList.ScrollIntoView(job);
+                QueueList.UpdateLayout();
+                UpdateLayout();
+                var row=QueueList.ItemContainerGenerator.ContainerFromItem(job) as DependencyObject
+                    ?? throw new InvalidOperationException("Kuyruk kartı oluşturulmadı.");
+                var bars=FindProgressBars(row).ToArray();
+                if(bars.Length!=2)throw new InvalidOperationException("Kuyruk ilerleme çubukları oluşturulmadı.");
+                job.Total=4; job.Completed=1; job.Progress=42;
+                QueueList.UpdateLayout();
+                UpdateLayout();
+                if(Math.Abs(bars[0].Value-25)>0.01 || Math.Abs(bars[1].Value-42)>0.01)
+                    throw new InvalidOperationException("Kuyruk yüzdesi arayüze doğru aktarılmadı.");
+                jobs.Clear(); RefreshQueue(); UpdateLayout();
+            }
+            MediaKind.SelectedIndex=0; AddAndVerify();
+            MediaKind.SelectedIndex=1;
+            VideoPreset.SelectedIndex=0; AddAndVerify();
+            for(int i=1;i<VideoPreset.Items.Count;i++)
+            {
+                VideoPreset.SelectedIndex=i;
+                AddAndVerify();
+            }
+            VideoPreset.SelectedIndex=0;
+            FormatPicker.SelectedItem="MP4"; EncodeVideo.IsChecked=false;
+            AddAndVerify();
+            App.WriteSmokeResult("PASS: audio, manual video, all TV presets, non-encoded video, queue layout and progress.");
+            Application.Current.Shutdown(0);
+        }
+        catch(Exception ex)
+        {
+            App.WriteDiagnostic("Queue smoke test",ex);
+            App.WriteSmokeResult("FAIL: "+ex);
+            Application.Current.Shutdown(1);
+        }
+        finally { try { Directory.Delete(folder,true); } catch {} }
+    }
+    private static System.Collections.Generic.IEnumerable<ProgressBar> FindProgressBars(DependencyObject root)
+    {
+        if(root is ProgressBar p) yield return p;
+        for(int i=0;i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);i++)
+            foreach(var bar in FindProgressBars(System.Windows.Media.VisualTreeHelper.GetChild(root,i)))yield return bar;
     }
     private void RemoveSelected(object sender, RoutedEventArgs e)
     {
@@ -327,7 +394,7 @@ public sealed class Job : INotifyPropertyChanged
     public string CollectionTitle { get => collectionTitle; set { collectionTitle = value; Changed(nameof(CollectionTitle)); } }
     public string CurrentTitle { get => currentTitle; set { currentTitle = value; Changed(nameof(CurrentTitle)); } }
     public string TransferText { get => transferText; set { transferText = value; Changed(nameof(TransferText)); } }
-    public double Progress { get => progress; set { progress = Math.Clamp(value, 0, 100); Changed(nameof(Progress)); Changed(nameof(CurrentPercent)); } }
+    public double Progress { get => progress; set { progress = double.IsFinite(value) ? Math.Clamp(value, 0, 100) : 0; Changed(nameof(Progress)); Changed(nameof(CurrentPercent)); } }
     public bool Indeterminate { get => indeterminate; set { indeterminate = value; Changed(nameof(Indeterminate)); Changed(nameof(CurrentPercent)); } }
     public bool Estimated { get => estimated; set { estimated = value; Changed(nameof(CurrentPercent)); } }
     public bool OverallUnknown { get => overallUnknown; set { overallUnknown = value; Changed(nameof(OverallUnknown)); } }

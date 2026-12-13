@@ -31,3 +31,6 @@ Her çözümlenebilen liste öğesi ayrı takip edilir. Hatalı öğenin adı, b
 
 ## v0.5.0 — Video uyumluluğu
 Video türünü seçince FFmpeg yeniden kodlama menüsü açılır. MP4, MKV, WEBM, MOV, AVI ve MPG; 144p–4320p (576p dahil); codec, sabit FPS, video bitrate (kbps), H.264 profil/seviye, 8/10-bit 4:2:0, ses codec/bitrate (kbps), örnekleme ve kanal ayarları kullanılabilir. Geçerli codec seçenekleri kapsayıcıya göre değişir. Hazır profiller MP4 720p/25 veya 30 FPS, MP4 1080p/30 FPS, AVI Xvid 480p ve MPG MPEG-2 576p/25 FPS'tir. Bu profiller cihaz garantisi değildir; televizyonun kılavuzunu kontrol edin. Kodlama seçiliyse kaynak geçici klasöre indirilip FFmpeg ile dönüştürülür, FFprobe ile çıktı doğrulanır ve mevcut dosyalar üzerine yazılmaz. Kodlama daha uzun sürebilir; kaynak HDR içeriğinin SDR ton eşlemesi otomatik yapılmaz. Kodlama kapalıysa önceki format/çözünürlük davranışı kullanılır (AVI/MPG hariç).
+
+## v0.5.1 — Kuyruk kararlılığı
+Kuyruk kartlarındaki görüntüleme bağlamaları tek yönlüdür. Geçersiz format/kalite seçimi uyarı verir. Beklenmeyen WPF hataları %LOCALAPPDATA%\BoxyMediaDownloader\crash.log konumuna yazılır; hata mesajı gösterilir. Windows CI, yayın öncesinde --queue-smoke-test ile ses, elle video, tüm TV profilleri ve yeniden kodlamasız videonun kuyruğa eklenmesini, kartların oluşturulmasını ve ilerleme yüzdelerini çevrimdışı test eder.
