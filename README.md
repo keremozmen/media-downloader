@@ -1,4 +1,4 @@
-# Boxy Media Downloader · v0.2.0
+# Boxy Media Downloader · v0.3.0
 
 Windows 10/11 x64 için yerel, Türkçe medya indirme arayüzü. .NET 10 WPF'nin Microsoft Fluent teması, Windows sistem teması, açık/koyu seçenekleri, kart tabanlı düzen ve canlı indirme kuyruğu kullanılır.
 
@@ -10,7 +10,7 @@ Windows 10/11 x64 için yerel, Türkçe medya indirme arayüzü. .NET 10 WPF'nin
 4. İndirmeyi başlat. İlk çalıştırmada yt-dlp, spotDL, FFmpeg/FFprobe ve Deno resmi GitHub Releases üzerinden yerel uygulama klasörüne indirilir. Python ve .NET kurulumu gerekmez (self-contained EXE).
 5. Motorları güncelle düğmesi motor paketlerini tekrar indirir. Sağlanan SHA-256 digest doğrulanır. Motorlar kurulum gerektirmez.
 
-Ses: MP3, M4A, OPUS, WAV, FLAC. Video: MP4, MKV, WEBM; 360p–2160p veya en iyi mevcut çözünürlük. Spotify bağlantıları yalnızca ses destekler. spotDL, Spotify orijinal sesini değil eşleşen YouTube sesini alır; FLAC/WAV kaynakta olmayan kaliteyi geri kazandırmaz. Yalnızca indirme hakkınız olan içeriklerde kullanın.
+Ses: MP3, M4A, OPUS, WAV, FLAC. Video: MP4, MKV, WEBM, MOV; 144p–4320p veya en iyi mevcut çözünürlük. Çözünürlük üst sınırdır. Spotify bağlantıları yalnızca ses destekler. spotDL, Spotify orijinal sesini değil eşleşen YouTube sesini alır; FLAC/WAV kaynakta olmayan kaliteyi geri kazandırmaz. Yalnızca indirme hakkınız olan içeriklerde kullanın.
 
 ## Derleme
 
@@ -18,7 +18,7 @@ Ses: MP3, M4A, OPUS, WAV, FLAC. Video: MP4, MKV, WEBM; 360p–2160p veya en iyi 
 
     dotnet publish BoxyMediaDownloader.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts
 
-EXE dijital olarak imzalanmamıştır. İlk motor kurulumu internet ve disk alanı gerektirir. Kuyruk oturumluk, seri çalışır; spotDL ilerlemesi belirsiz gösterilir. Kaynak formatı ve platform erişilebilirliği indirme başarısını etkiler. Motorların dış lisansları geçerlidir; bu depoda yeniden dağıtılmazlar.
+EXE dijital olarak imzalanmamıştır. İlk motor kurulumu internet ve disk alanı gerektirir. Kuyruk oturumluk ve seri çalışır. Kartlarda liste/medya başlığı, tamamlanan/toplam, toplam yüzde, aktif başlık, aktif yüzde ve yt-dlp için aktarılan boyut, hız, ETA gösterilir. Spotify listesi önce spotDL save ile çözülür, parçalar sırayla indirilir; spotDL simple-TUI aşamalarından hesaplanan aktif yüzde yaklaşık (≈) olarak etiketlenir. yt-dlp ayrı ses/video akışlarının yüzdesini ayrı ayrı raporlayabilir; liste yüzdesi yalnızca tamamlanan dosyaları sayar. Kaynak formatı ve platform erişilebilirliği indirme başarısını etkiler. Motorların dış lisansları geçerlidir; bu depoda yeniden dağıtılmazlar.
 
 ## Motorlar
 - https://github.com/yt-dlp/yt-dlp

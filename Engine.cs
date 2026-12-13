@@ -17,10 +17,10 @@ internal static class Engine
     internal static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BoxyMediaDownloader");
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("BoxyMediaDownloader/0.2");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("BoxyMediaDownloader/0.3");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
-    internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM";
+    internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV";
     internal static void Validate(Job job)
     {
         if (!Uri.TryCreate(job.Url, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https") || string.IsNullOrEmpty(u.Host) || u.UserInfo.Length != 0)
@@ -39,6 +39,10 @@ internal static class Engine
         }
         var a = new List<string> {"--ignore-config","--newline","--no-colors","--windows-filenames","--no-overwrites","--ffmpeg-location",Tools,
             "--js-runtimes","deno:"+Path.Combine(Tools,"deno.exe"),"--paths",job.Folder,"-o","%(title).180B [%(id)s].%(ext)s",
+            "--no-simulate","--no-quiet","--progress","--output-na-placeholder","null",
+            "--print","before_dl:BOXY_ITEM "+QueueProgress.YtItemTemplate,
+            "--print","after_move:BOXY_DONE "+QueueProgress.YtItemTemplate,
+            "--progress-template","download:BOXY_PROGRESS "+QueueProgress.YtProgressTemplate,
             job.Playlist ? "--yes-playlist" : "--no-playlist"};
         if (IsVideo(job.Format))
         {
@@ -56,11 +60,18 @@ internal static class Engine
     internal static async Task RunAsync(Job job, Action<string> log, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        if (IsSpotify(job.Url)) { await RunSpotifyAsync(job,log,token); return; }
         var (exe,args) = Command(job);
-        Directory.CreateDirectory(job.Folder);
-        var info = new ProcessStartInfo(exe) { UseShellExecute=false, CreateNoWindow=true, RedirectStandardOutput=true, RedirectStandardError=true, WorkingDirectory=job.Folder };
+        await RunProcessAsync(exe,args,job.Folder,log,token);
+    }
+    private static async Task RunProcessAsync(string exe, IEnumerable<string> args, string folder, Action<string> log, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        Directory.CreateDirectory(folder);
+        var info = new ProcessStartInfo(exe) { UseShellExecute=false, CreateNoWindow=true, RedirectStandardOutput=true, RedirectStandardError=true, WorkingDirectory=folder, StandardOutputEncoding=System.Text.Encoding.UTF8, StandardErrorEncoding=System.Text.Encoding.UTF8 };
         info.Environment["PATH"] = Tools + ";" + info.Environment["PATH"];
         info.Environment["PYTHONUTF8"] = "1";
+        info.Environment["PYTHONIOENCODING"] = "utf-8";
         foreach (string arg in args) info.ArgumentList.Add(arg);
         using var process = new Process { StartInfo=info };
         process.OutputDataReceived += (_,e) => { if(e.Data != null) log(e.Data); };
@@ -72,6 +83,56 @@ internal static class Engine
         process.WaitForExit();
         token.ThrowIfCancellationRequested();
         if (process.ExitCode != 0) throw new IOException($"Motor hata kodu: {process.ExitCode}");
+    }
+    private static async Task RunSpotifyAsync(Job job, Action<string> log, CancellationToken token)
+    {
+        Validate(job);
+        string exe = Path.Combine(Tools, "spotdl.exe");
+        string temp = Path.Combine(Root, "metadata-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        string save = Path.Combine(temp,"playlist.spotdl");
+        try
+        {
+            await RunProcessAsync(exe,new[] {"save",job.Url,"--save-file",save,"--simple-tui","--ffmpeg",Path.Combine(Tools,"ffmpeg.exe")},job.Folder,log,token);
+            using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(save,token));
+            var tracks = doc.RootElement.EnumerateArray().ToArray();
+            if (tracks.Length == 0) throw new IOException("Spotify listesinde erişilebilir parça bulunamadı.");
+            string title = tracks.Select(t=>QueueProgress.Str(t,"list_name")).FirstOrDefault(s=>!string.IsNullOrWhiteSpace(s)) ?? "";
+            if (string.IsNullOrWhiteSpace(title)) title = tracks.Length == 1 ? TrackName(tracks[0]) : "Spotify listesi";
+            log("BOXY_SP_LIST "+JsonSerializer.Serialize(new {title,total=tracks.Length}));
+            int errors = 0;
+            for (int i=0;i<tracks.Length;i++)
+            {
+                token.ThrowIfCancellationRequested();
+                string trackName=TrackName(tracks[i]);
+                log("BOXY_SP_ITEM "+JsonSerializer.Serialize(new {title=trackName,index=i+1}));
+                string single=Path.Combine(temp,"track.spotdl");
+                await File.WriteAllTextAsync(single,"["+tracks[i].GetRawText()+"]",token);
+                var (_,args) = Command(job);
+                args[1]=single;
+                args.AddRange(new[]{"--threads","1","--log-level","INFO"});
+                bool confirmed=false;
+                try
+                {
+                    await RunProcessAsync(exe,args,job.Folder,line=>{
+                        if (line.Contains("Downloaded \\"",StringComparison.OrdinalIgnoreCase) || line.Contains("(file already exists)",StringComparison.OrdinalIgnoreCase)) confirmed=true;
+                        log(line);
+                    },token);
+                    if (!confirmed) throw new IOException("spotDL tamamlanmış dosyayı doğrulamadı.");
+                    log("BOXY_SP_DONE {}");
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex) { errors++; log("BOXY_SP_FAIL {}"); log(trackName+": "+ex.Message); }
+            }
+            if (errors>0) throw new IOException($"{errors} Spotify parçası indirilemedi.");
+        }
+        finally { try { Directory.Delete(temp,true); } catch { } }
+    }
+    private static string TrackName(JsonElement track)
+    {
+        string name=QueueProgress.Str(track,"name") ?? "Bilinmeyen parça";
+        string? artist=QueueProgress.Str(track,"artist");
+        return string.IsNullOrWhiteSpace(artist) ? name : artist+" - "+name;
     }
     private record Dependency(string Repo, string Release, Func<string,bool> Match, string[] Names, bool Zip);
     private static Dependency[] Dependencies => new[]

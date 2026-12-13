@@ -32,7 +32,7 @@
     </Border>
     <StackPanel>
      <TextBlock Text="Boxy Media Downloader" FontWeight="SemiBold" FontSize="27"/>
-     <TextBlock Text="MEDYA İNDİRME MERKEZİ  ·  v0.2" Style="{StaticResource Muted}"/>
+     <TextBlock Text="MEDYA İNDİRME MERKEZİ  ·  v0.3" Style="{StaticResource Muted}"/>
     </StackPanel>
    </StackPanel>
    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -61,20 +61,22 @@
      <Border Style="{StaticResource Card}">
       <StackPanel>
        <TextBlock Text="02   Çıktı ayarları" Style="{StaticResource Heading}"/>
-       <Grid>
+       <TextBlock Text="İndirme türü" Style="{StaticResource FieldLabel}"/>
+       <ComboBox x:Name="MediaKind" SelectionChanged="KindChanged" AutomationProperties.Name="İndirme türü">
+        <ComboBoxItem Content="♫  Ses / müzik"/><ComboBoxItem Content="▶  Video"/>
+       </ComboBox>
+       <Grid Margin="0,4,0,0">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
         <StackPanel>
-         <TextBlock Text="Medya türü" Style="{StaticResource FieldLabel}"/>
-         <ComboBox x:Name="MediaKind" SelectionChanged="KindChanged" AutomationProperties.Name="Medya türü"><ComboBoxItem Content="Ses"/><ComboBoxItem Content="Video"/></ComboBox>
-        </StackPanel>
-        <StackPanel Grid.Column="2">
-         <TextBlock Text="Dosya formatı" Style="{StaticResource FieldLabel}"/>
+         <TextBlock x:Name="FormatLabel" Text="Ses formatı" Style="{StaticResource FieldLabel}"/>
          <ComboBox x:Name="FormatPicker" SelectionChanged="FormatChanged" AutomationProperties.Name="Dosya formatı"/>
         </StackPanel>
+        <StackPanel Grid.Column="2">
+         <TextBlock x:Name="QualityLabel" Text="Ses kalitesi" Style="{StaticResource FieldLabel}"/>
+         <ComboBox x:Name="QualityPicker" AutomationProperties.Name="Kalite veya çözünürlük"/>
+        </StackPanel>
        </Grid>
-       <TextBlock x:Name="QualityLabel" Text="Ses kalitesi" Style="{StaticResource FieldLabel}"/>
-       <ComboBox x:Name="QualityPicker" AutomationProperties.Name="Kalite"/>
-       <CheckBox x:Name="Playlist" Content="YouTube oynatma listesini dahil et" Margin="0,15,0,10"/>
+       <CheckBox x:Name="Playlist" Content="YouTube oynatma listesinin tamamını indir" IsChecked="True" Margin="0,15,0,10"/>
        <TextBlock x:Name="QualityHint" Text="Çıkış formatı kaynak kalitesini artırmaz." Style="{StaticResource Muted}"/>
       </StackPanel>
      </Border>
@@ -105,18 +107,33 @@
       <ListBox x:Name="QueueList" BorderThickness="0" Background="Transparent" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="İndirme kuyruğu">
        <ListBox.ItemTemplate>
         <DataTemplate>
-         <Grid Margin="5,8">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+         <Border Padding="13" Margin="0,3" CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
           <StackPanel>
-           <TextBlock Text="{Binding Source}" FontSize="14" FontWeight="SemiBold"/>
-           <TextBlock Text="{Binding Url}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Url}" Style="{StaticResource Muted}" Margin="0,3,8,0"/>
-           <TextBlock Text="{Binding Details}" Style="{StaticResource Muted}" Margin="0,5,0,0"/>
+           <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding CollectionTitle}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding CollectionTitle}" Margin="0,0,10,0"/>
+            <Border Grid.Column="1" CornerRadius="5" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Padding="8,4">
+             <TextBlock Text="{Binding Status}" FontSize="12"/>
+            </Border>
+           </Grid>
+           <TextBlock Text="{Binding Details}" Style="{StaticResource Muted}" Margin="0,3,0,10"/>
+           <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding CountText}" FontWeight="SemiBold" FontSize="12"/>
+            <TextBlock Grid.Column="1" Text="{Binding OverallText}" FontSize="12"/>
+           </Grid>
+           <ProgressBar Value="{Binding OverallProgress}" Maximum="100" Height="5" Margin="0,5,0,12" IsIndeterminate="{Binding OverallUnknown}"/>
+           <TextBlock Text="AKTİF PARÇA / VİDEO" Style="{StaticResource Muted}" FontSize="10"/>
+           <TextBlock Text="{Binding CurrentTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentTitle}" Margin="0,3,0,4"/>
+           <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding TransferText}" Style="{StaticResource Muted}" Margin="0,0,8,0"/>
+            <TextBlock Grid.Column="1" Text="{Binding CurrentPercent}" FontWeight="SemiBold" FontSize="12"/>
+           </Grid>
+           <ProgressBar Value="{Binding Progress}" Maximum="100" Height="5" Margin="0,5,0,5" IsIndeterminate="{Binding Indeterminate}"/>
+           <TextBlock Text="{Binding Url}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Url}" Style="{StaticResource Muted}" Margin="0,5,0,0"/>
           </StackPanel>
-          <StackPanel Grid.Column="1" VerticalAlignment="Center" Width="100">
-           <TextBlock Text="{Binding Status}" HorizontalAlignment="Right" FontSize="12"/>
-           <ProgressBar Value="{Binding Progress}" Maximum="100" Height="4" Margin="0,7,0,0" IsIndeterminate="{Binding Indeterminate}"/>
-          </StackPanel>
-         </Grid>
+         </Border>
         </DataTemplate>
        </ListBox.ItemTemplate>
       </ListBox>

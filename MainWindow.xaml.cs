@@ -42,7 +42,7 @@ public partial class MainWindow : Window
     private void KindChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!ready) return;
-        FormatPicker.ItemsSource = MediaKind.SelectedIndex == 1 ? new[] { "MP4", "MKV", "WEBM" } : new[] { "MP3", "M4A", "OPUS", "FLAC", "WAV" };
+        FormatPicker.ItemsSource = MediaKind.SelectedIndex == 1 ? new[] { "MP4", "MKV", "WEBM", "MOV" } : new[] { "MP3", "M4A", "OPUS", "FLAC", "WAV" };
         FormatPicker.SelectedIndex = 0;
     }
     private void FormatChanged(object sender, SelectionChangedEventArgs e)
@@ -50,8 +50,9 @@ public partial class MainWindow : Window
         if (!ready || FormatPicker.SelectedItem is not string format) return;
         bool video = Engine.IsVideo(format);
         bool lossless = format is "FLAC" or "WAV";
-        QualityLabel.Text = video ? "Maksimum çözünürlük" : "Ses kalitesi";
-        QualityPicker.ItemsSource = video ? new[] {"En iyi", "2160p", "1440p", "1080p", "720p", "480p", "360p"} :
+        FormatLabel.Text = video ? "Video formatı" : "Ses formatı";
+        QualityLabel.Text = video ? "Maks. çözünürlük" : "Ses kalitesi";
+        QualityPicker.ItemsSource = video ? new[] {"En iyi", "4320p", "2160p", "1440p", "1080p", "720p", "480p", "360p", "240p", "144p"} :
             lossless ? new[] {"En iyi"} : new[] {"En iyi", "320 kbps", "256 kbps", "192 kbps", "128 kbps"};
         QualityPicker.SelectedIndex = 0;
         QualityHint.Text = video ? "Çözünürlük üst sınırdır; kaynakta olmayan çözünürlük oluşturulmaz." :
@@ -144,24 +145,25 @@ public partial class MainWindow : Window
             foreach (var job in pending)
             {
                 cts.Token.ThrowIfCancellationRequested();
-                job.Status = "İndiriliyor"; job.Progress = 0; job.Indeterminate = true;
+                job.ResetProgress(); job.Status = "Bilgiler alınıyor";
                 StatusText.Text = job.Source + " · İndiriliyor";
                 try
                 {
-                    await Engine.RunAsync(job, line => Dispatcher.InvokeAsync(() => {
-                        AppendLog(line);
-                        if (!Engine.IsSpotify(job.Url))
-                        {
-                            var m = Regex.Match(line, @"\[download\]\s+(\d+(?:\.\d+)?)%");
-                            if (m.Success && double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var p))
-                            { job.Indeterminate = false; job.Progress = Math.Clamp(p, 0, 100); }
-                        }
+                    var tracker = new QueueProgress(job);
+                    await Engine.RunAsync(job, line => Dispatcher.Invoke(() => {
+                        if (!tracker.Accept(line)) AppendLog(line);
                     }), cts.Token);
-                    job.Status = "Tamamlandı"; job.Progress = 100;
+                    if (job.Total > job.Completed && job.Failed == 0) job.Failed = job.Total - job.Completed;
+                    if (job.Completed == 0 && job.Failed == 0) throw new IOException("Motor tamamlanmış dosya bildirmedi.");
+                    job.Status = job.Failed > 0 ? "Hata" : "Tamamlandı";
+                    job.Indeterminate = false;
+                    job.TransferText = job.Failed > 0 ? "Bazı öğeler indirilemedi." : "İşlem tamamlandı.";
+                    if (job.Failed == 0 && job.Total > 0 && job.Completed == job.Total) job.Progress = 100;
+
                 }
                 catch (OperationCanceledException) { job.Status = "Durduruldu"; throw; }
                 catch (Exception ex) { job.Status = "Hata"; AppendLog(ex.Message); }
-                finally { job.Indeterminate = false; RefreshQueue(); }
+                finally { job.Indeterminate = false; job.OverallUnknown = false; RefreshQueue(); }
             }
             StatusText.Text = pending.Any(j => j.Status == "Hata") ? "İşlem bitti · Hatalar var" : "İndirmeler tamamlandı";
         }
@@ -192,15 +194,41 @@ public sealed class Job : INotifyPropertyChanged
     public string Folder { get; }
     public bool Playlist { get; }
     public string Source => Engine.IsSpotify(Url) ? "Spotify · spotDL" : "Web · yt-dlp";
-    public string Details => $"{Format}  ·  {Quality}";
-    private string status = "Bekliyor";
+    public string Details => $"{Source}  ·  {Format}  ·  {Quality}";
+    private string status = "Bekliyor", collectionTitle = "Bağlantı", currentTitle = "—", transferText = "Bekliyor";
     private double progress;
-    private bool indeterminate;
+    private bool indeterminate, overallUnknown, estimated;
+    private int total, completed, failed;
     public string Status { get => status; set { status = value; Changed(nameof(Status)); } }
-    public double Progress { get => progress; set { progress = value; Changed(nameof(Progress)); } }
-    public bool Indeterminate { get => indeterminate; set { indeterminate = value; Changed(nameof(Indeterminate)); } }
+    public string CollectionTitle { get => collectionTitle; set { collectionTitle = value; Changed(nameof(CollectionTitle)); } }
+    public string CurrentTitle { get => currentTitle; set { currentTitle = value; Changed(nameof(CurrentTitle)); } }
+    public string TransferText { get => transferText; set { transferText = value; Changed(nameof(TransferText)); } }
+    public double Progress { get => progress; set { progress = Math.Clamp(value, 0, 100); Changed(nameof(Progress)); Changed(nameof(CurrentPercent)); } }
+    public bool Indeterminate { get => indeterminate; set { indeterminate = value; Changed(nameof(Indeterminate)); Changed(nameof(CurrentPercent)); } }
+    public bool Estimated { get => estimated; set { estimated = value; Changed(nameof(CurrentPercent)); } }
+    public bool OverallUnknown { get => overallUnknown; set { overallUnknown = value; Changed(nameof(OverallUnknown)); } }
+    public int Total { get => total; set { total = Math.Max(0,value); UpdateCounts(); } }
+    public int Completed { get => completed; set { completed = Math.Max(0,value); UpdateCounts(); } }
+    public int Failed { get => failed; set { failed = Math.Max(0,value); UpdateCounts(); } }
+    public string CountText => Total > 0 ? $"{Completed} / {Total} tamamlandı" + (Failed > 0 ? $" · {Failed} hata" : "") : $"{Completed} tamamlandı · Toplam bilinmiyor";
+    public double OverallProgress => Total > 0 ? Math.Min(100, 100.0 * Completed / Total) : 0;
+    public string OverallText => Total > 0 ? $"%{OverallProgress:0}" : "—";
+    public string CurrentPercent => Indeterminate ? "—" : (Estimated ? "≈ " : "") + $"%{Progress:0}";
     public Job(string url, string format, string quality, string folder, bool playlist)
-        => (Url, Format, Quality, Folder, Playlist) = (url, format, quality, folder, playlist);
+    {
+        (Url, Format, Quality, Folder, Playlist) = (url, format, quality, folder, playlist);
+        CollectionTitle = Source;
+    }
+    public void ResetProgress()
+    {
+        Total = Completed = Failed = 0; Progress = 0; Indeterminate = OverallUnknown = true; Estimated = false;
+        CurrentTitle = "Bilgiler alınıyor…"; TransferText = "Bağlantı çözümleniyor";
+    }
+    private void UpdateCounts()
+    {
+        Changed(nameof(CountText)); Changed(nameof(OverallProgress)); Changed(nameof(OverallText));
+        if (Total > 0) OverallUnknown = false;
+    }
     public event PropertyChangedEventHandler? PropertyChanged;
     private void Changed(string property) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
 }
