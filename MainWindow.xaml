@@ -4,6 +4,7 @@
  Title="Boxy Media Downloader" Width="1160" Height="830" MinWidth="800" MinHeight="620"
  WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable, Segoe UI" FontSize="14">
  <Window.Resources>
+  <BooleanToVisibilityConverter x:Key="FailureVisibility"/>
   <Style x:Key="Card" TargetType="Border">
    <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}"/>
    <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}"/>
@@ -131,12 +132,7 @@
             <TextBlock Grid.Column="1" Text="{Binding CurrentPercent}" FontWeight="SemiBold" FontSize="12"/>
            </Grid>
            <ProgressBar Value="{Binding Progress}" Maximum="100" Height="5" Margin="0,5,0,5" IsIndeterminate="{Binding Indeterminate}"/>
-           <Button Content="{Binding FailureButtonText}" Click="ShowJobFailures" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,7,0,2" Padding="10,6">
-            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-             <Setter Property="Visibility" Value="Collapsed"/>
-             <Style.Triggers><DataTrigger Binding="{Binding HasFailures}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
-            </Style></Button.Style>
-           </Button>
+           <Button Content="{Binding FailureButtonText}" Click="ShowJobFailures" Visibility="{Binding HasFailures, Converter={StaticResource FailureVisibility}}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,7,0,2" Padding="10,6"/>
            <TextBlock Text="{Binding Url}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Url}" Style="{StaticResource Muted}" Margin="0,5,0,0"/>
           </StackPanel>
          </Border>
