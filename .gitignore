@@ -3,3 +3,14 @@ obj/
 artifacts/
 .vs/
 *.user
+
+# Local state and credentials must never be committed
+cookies.txt
+*cookies*.txt
+*.dpapi
+.env
+.env.*
+session/
+file-index/
+*.log
+*.spotdl
