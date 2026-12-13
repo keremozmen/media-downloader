@@ -16,6 +16,8 @@ internal sealed class QueueProgress
     private readonly HashSet<string> done = new();
     private string current = "";
     private bool spotify;
+    private bool batch;
+    private string batchTitle = "";
     internal QueueProgress(Job job) { this.job=job; spotify=Engine.IsSpotify(job.Url); }
     internal static string? Str(JsonElement root,string key)
     {
@@ -28,6 +30,7 @@ internal sealed class QueueProgress
     private static string Size(double n) => n>=1024*1024 ? $"{n/1024/1024:0.0} MB" : $"{n/1024:0.0} KB";
     private void Item(JsonElement data)
     {
+        if (batch) return; // Batch controller owns the identity and total.
         string id=(Str(data,"index")??"")+"|"+(Str(data,"id")??Str(data,"title")??"");
         if (current!=id) { current=id; job.Progress=0; job.Indeterminate=true; job.TransferText="İndirme hazırlanıyor…"; }
         string title=Str(data,"title")??"Bilinmeyen medya";
@@ -68,18 +71,21 @@ internal sealed class QueueProgress
                     if (job.Progress>=100) { job.TransferText="Akış tamamlandı / işleniyor"; }
                     break;
                 case "BOXY_DONE":
+                    if (batch) break;
                     Item(data);
                     if (done.Add(current)) job.Completed++;
                     job.Progress=100; job.Indeterminate=false; job.TransferText="Dosya hazır"; break;
-                case "BOXY_SP_LIST":
-                    job.CollectionTitle=Str(data,"title")??"Spotify listesi"; job.Total=Number(data,"total"); break;
-                case "BOXY_SP_ITEM":
-                    job.CurrentTitle=$"{Number(data,"index")}/{job.Total} · {Str(data,"title")}";
-                    job.Status="İndiriliyor"; job.Progress=0; job.Estimated=true; job.Indeterminate=false; job.TransferText="Parça hazırlanıyor…"; break;
-                case "BOXY_SP_DONE":
-                    job.Completed++; job.Estimated=false; job.Progress=100; job.Indeterminate=false; job.TransferText="Dosya hazır"; break;
-                case "BOXY_SP_FAIL":
-                    job.Failed++; job.Indeterminate=false; job.TransferText="Parça indirilemedi"; break;
+                case "BOXY_BATCH_LIST":
+                    batch=true; job.CollectionTitle=Str(data,"title")??"Liste"; job.Total=Number(data,"total"); break;
+                case "BOXY_BATCH_ITEM":
+                    batchTitle=Str(data,"title")??"Bilinmeyen öğe";
+                    job.CurrentTitle=$"{Number(data,"index")}/{job.Total} · {batchTitle}";
+                    job.Status="İndiriliyor"; job.Progress=0; job.Estimated=spotify; job.Indeterminate=!spotify; job.TransferText="Öğe hazırlanıyor…"; break;
+                case "BOXY_BATCH_DONE":
+                    job.Completed++; job.Estimated=false; job.Progress=100; job.Indeterminate=false; job.TransferText="Dosya doğrulandı"; break;
+                case "BOXY_BATCH_FAIL":
+                    job.AddFailure(Str(data,"title")??batchTitle,Str(data,"url")??job.Url,Str(data,"reason")??"İndirme doğrulanamadı");
+                    job.Indeterminate=false; job.TransferText="⚠ İndirilemedi"; job.Status="Hatalı öğe"; break;
                 default: return false;
             }
             return true;

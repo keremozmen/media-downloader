@@ -17,7 +17,7 @@ internal static class Engine
     internal static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BoxyMediaDownloader");
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("BoxyMediaDownloader/0.3");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("BoxyMediaDownloader/0.4");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
     internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV";
@@ -41,7 +41,7 @@ internal static class Engine
             "--js-runtimes","deno:"+Path.Combine(Tools,"deno.exe"),"--paths",job.Folder,"-o","%(title).180B [%(id)s].%(ext)s",
             "--no-simulate","--no-quiet","--progress","--output-na-placeholder","null",
             "--print","before_dl:BOXY_ITEM "+QueueProgress.YtItemTemplate,
-            "--print","after_move:BOXY_DONE "+QueueProgress.YtItemTemplate,
+            "--print","after_move:BOXY_FILE %(filepath)j",
             "--progress-template","download:BOXY_PROGRESS "+QueueProgress.YtProgressTemplate,
             job.Playlist ? "--yes-playlist" : "--no-playlist"};
         if (IsVideo(job.Format))
@@ -61,8 +61,7 @@ internal static class Engine
     {
         token.ThrowIfCancellationRequested();
         if (IsSpotify(job.Url)) { await RunSpotifyAsync(job,log,token); return; }
-        var (exe,args) = Command(job);
-        await RunProcessAsync(exe,args,job.Folder,log,token);
+        await RunWebAsync(job,log,token);
     }
     private static async Task RunProcessAsync(string exe, IEnumerable<string> args, string folder, Action<string> log, CancellationToken token)
     {
@@ -71,7 +70,11 @@ internal static class Engine
         var info = new ProcessStartInfo(exe) { UseShellExecute=false, CreateNoWindow=true, RedirectStandardOutput=true, RedirectStandardError=true, WorkingDirectory=folder, StandardOutputEncoding=System.Text.Encoding.UTF8, StandardErrorEncoding=System.Text.Encoding.UTF8 };
         info.Environment["PATH"] = Tools + ";" + info.Environment["PATH"];
         info.Environment["PYTHONUTF8"] = "1";
-        info.Environment["PYTHONIOENCODING"] = "utf-8";
+        info.Environment["PYTHONIOENCODING"] = "utf-8:backslashreplace";
+        info.Environment["TERM"] = "dumb";
+        info.Environment["TTY_COMPATIBLE"] = "0";
+        info.Environment["TTY_INTERACTIVE"] = "0";
+        info.Environment.Remove("FORCE_COLOR");
         info.Environment["COLUMNS"] = "500";
         info.Environment["NO_COLOR"] = "1";
         foreach (string arg in args) info.ArgumentList.Add(arg);
@@ -86,55 +89,177 @@ internal static class Engine
         token.ThrowIfCancellationRequested();
         if (process.ExitCode != 0) throw new IOException($"Motor hata kodu: {process.ExitCode}");
     }
+    private record MediaItem(string Title,string Url,JsonElement? SpotifyData = null);
+    private static void Emit(Action<string> log,string kind,object data) => log("BOXY_BATCH_"+kind+" "+JsonSerializer.Serialize(data));
+    private static async Task BatchAsync(string title,IReadOnlyList<MediaItem> items,Action<string> log,CancellationToken token,Func<MediaItem,Task> download)
+    {
+        if(items.Count==0) throw new IOException("Listede erişilebilir öğe bulunamadı.");
+        Emit(log,"LIST",new {title,total=items.Count});
+        for(int i=0;i<items.Count;i++)
+        {
+            var item=items[i];
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                Emit(log,"ITEM",new {title=item.Title,index=i+1});
+                await download(item);
+                Emit(log,"DONE",new {});
+            }
+            catch(OperationCanceledException)
+            {
+                for(int k=i;k<items.Count;k++)
+                    Emit(log,"FAIL",new {title=items[k].Title,url=items[k].Url,reason=k==i?"Kullanıcı durdurdu; dosya doğrulanamadı.":"Durduruldu; henüz denenmedi."});
+                throw;
+            }
+            catch(Exception ex)
+            {
+                Emit(log,"FAIL",new {title=item.Title,url=item.Url,reason=ex.Message});
+                log("İNDİRİLEMEDİ: "+item.Title+" | "+ex.Message);
+            }
+        }
+    }
+    private static string? ErrorReason(string line)
+    {
+        string clean=System.Text.RegularExpressions.Regex.Replace(line,@"\x1B\[[0-?]*[ -/]*[@-~]","").Trim();
+        if(clean.Contains("HTTP Error 403",StringComparison.OrdinalIgnoreCase)) return "HTTP 403: Kaynak erişimi reddedildi.";
+        if(clean.Contains("No results found",StringComparison.OrdinalIgnoreCase)) return "Uygun ses kaynağı bulunamadı: "+clean;
+        if(clean.Contains("AudioProviderError",StringComparison.OrdinalIgnoreCase) || clean.Contains("LookupError",StringComparison.OrdinalIgnoreCase) || clean.StartsWith("ERROR:",StringComparison.OrdinalIgnoreCase))
+            return clean.Length>700 ? clean[..700] : clean;
+        return null;
+    }
+    private static async Task RunWebAsync(Job job,Action<string> log,CancellationToken token)
+    {
+        string exe=Path.Combine(Tools,"yt-dlp.exe");
+        string? json=null, metaError=null;
+        try
+        {
+            await RunProcessAsync(exe,new[]{"--ignore-config","--no-colors","--flat-playlist","--skip-download","--dump-single-json","--ignore-errors","--js-runtimes","deno:"+Path.Combine(Tools,"deno.exe"),job.Playlist?"--yes-playlist":"--no-playlist","--",job.Url},job.Folder,line=>{
+                if(line.TrimStart().StartsWith("{")) json=line;
+                else { metaError=ErrorReason(line)??metaError; log(line); }
+            },token);
+        }
+        catch(OperationCanceledException){throw;}
+        catch(Exception ex){ if(json==null) throw new IOException(metaError??ex.Message); }
+        if(json==null) throw new IOException(metaError??"Medya bilgileri alınamadı; öğeler tanımlanamıyor.");
+        using var doc=JsonDocument.Parse(json);
+        var root=doc.RootElement;
+        string title=QueueProgress.Str(root,"title")??job.Url;
+        var items=new List<MediaItem>();
+        if(root.TryGetProperty("entries",out var entries) && entries.ValueKind==JsonValueKind.Array)
+        {
+            int n=0;
+            foreach(var entry in entries.EnumerateArray())
+            {
+                n++;
+                if(entry.ValueKind!=JsonValueKind.Object) { items.Add(new MediaItem($"Bilinmeyen öğe #{n}","")); continue; }
+                string name=QueueProgress.Str(entry,"title")??$"Bilinmeyen öğe #{n}";
+                string url=QueueProgress.Str(entry,"webpage_url")??QueueProgress.Str(entry,"url")??"";
+                string? id=QueueProgress.Str(entry,"id");
+                string? key=QueueProgress.Str(entry,"ie_key");
+                if(!Uri.TryCreate(url,UriKind.Absolute,out _) && key?.StartsWith("Youtube",StringComparison.OrdinalIgnoreCase)==true && !string.IsNullOrEmpty(id))
+                    url="https://www.youtube.com/watch?v="+Uri.EscapeDataString(id);
+                items.Add(new MediaItem(name,url));
+            }
+            // If the extractor reports additional inaccessible entries, retain explicit placeholders.
+            if(int.TryParse(QueueProgress.Str(root,"playlist_count"),out int count) && count>items.Count && count<=100000)
+                for(int n2=items.Count+1;n2<=count;n2++) items.Add(new MediaItem($"Kaynak tarafından adı bildirilmeyen öğe #{n2}",""));
+        }
+        else items.Add(new MediaItem(title,job.Url));
+        await BatchAsync(title,items,log,token,async item=>{
+            if(!Uri.TryCreate(item.Url,UriKind.Absolute,out var uri) || uri.Scheme is not ("http" or "https"))
+                throw new IOException("Kaynak bu öğenin geçerli bağlantısını bildirmedi.");
+            var single=new Job(item.Url,job.Format,job.Quality,job.Folder,false);
+            var (_,args)=Command(single);
+            string? path=null, reason=null;
+            try
+            {
+                await RunProcessAsync(exe,args,job.Folder,line=>{
+                    if(line.StartsWith("BOXY_FILE ",StringComparison.Ordinal))
+                    { try { path=JsonSerializer.Deserialize<string>(line[10..]); } catch(JsonException){} return; }
+                    reason=ErrorReason(line)??reason;
+                    log(line);
+                },token);
+            }
+            catch(OperationCanceledException){throw;}
+            catch(Exception ex){throw new IOException(reason??ex.Message);}
+            if(path==null || !File.Exists(Path.GetFullPath(path,job.Folder)) || new FileInfo(Path.GetFullPath(path,job.Folder)).Length==0)
+                throw new IOException(reason??"İndirme motoru tamamlanmış dosyayı doğrulamadı.");
+        });
+    }
     private static async Task RunSpotifyAsync(Job job, Action<string> log, CancellationToken token)
     {
         Validate(job);
-        string exe = Path.Combine(Tools, "spotdl.exe");
-        string temp = Path.Combine(Root, "metadata-" + Guid.NewGuid().ToString("N"));
+        string exe=Path.Combine(Tools,"spotdl.exe");
+        string temp=Path.Combine(Root,"metadata-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
-        string save = Path.Combine(temp,"playlist.spotdl");
+        string save=Path.Combine(temp,"playlist.spotdl");
         try
         {
-            await RunProcessAsync(exe,new[] {"save",job.Url,"--save-file",save,"--simple-tui","--ffmpeg",Path.Combine(Tools,"ffmpeg.exe")},job.Folder,log,token);
-            using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(save,token));
-            var tracks = doc.RootElement.EnumerateArray().ToArray();
-            if (tracks.Length == 0) throw new IOException("Spotify listesinde erişilebilir parça bulunamadı.");
-            string title = tracks.Select(t=>QueueProgress.Str(t,"list_name")).FirstOrDefault(s=>!string.IsNullOrWhiteSpace(s)) ?? "";
-            if (string.IsNullOrWhiteSpace(title)) title = tracks.Length == 1 ? TrackName(tracks[0]) : "Spotify listesi";
-            log("BOXY_SP_LIST "+JsonSerializer.Serialize(new {title,total=tracks.Length}));
-            int errors = 0;
-            for (int i=0;i<tracks.Length;i++)
-            {
-                token.ThrowIfCancellationRequested();
-                string trackName=TrackName(tracks[i]);
-                log("BOXY_SP_ITEM "+JsonSerializer.Serialize(new {title=trackName,index=i+1}));
+            await RunProcessAsync(exe,new[]{"save",job.Url,"--save-file",save,"--simple-tui","--ffmpeg",Path.Combine(Tools,"ffmpeg.exe")},job.Folder,log,token);
+            using var doc=JsonDocument.Parse(await File.ReadAllTextAsync(save,token));
+            var tracks=doc.RootElement.EnumerateArray().ToArray();
+            if(tracks.Length==0) throw new IOException("Spotify listesinde erişilebilir parça bulunamadı.");
+            string title=tracks.Select(t=>QueueProgress.Str(t,"list_name")).FirstOrDefault(s=>!string.IsNullOrWhiteSpace(s))??"";
+            if(string.IsNullOrWhiteSpace(title)) title=tracks.Length==1?TrackName(tracks[0]):"Spotify listesi";
+            var items=tracks.Select(t=>new MediaItem(TrackName(t),QueueProgress.Str(t,"url")??job.Url,t)).ToArray();
+            await BatchAsync(title,items,log,token,async item=>{
                 string single=Path.Combine(temp,"track.spotdl");
-                await File.WriteAllTextAsync(single,"["+tracks[i].GetRawText()+"]",token);
-                var (_,args) = Command(job);
-                args[1]=single;
-                args.AddRange(new[]{"--threads","1","--log-level","INFO"});
-                bool confirmed=false;
+                string stage=Path.Combine(temp,"audio-"+Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(stage);
                 try
                 {
-                    await RunProcessAsync(exe,args,job.Folder,line=>{
-                        if (line.Contains("Downloaded ",StringComparison.OrdinalIgnoreCase) || line.Contains("(file already exists)",StringComparison.OrdinalIgnoreCase)) confirmed=true;
-                        log(line);
-                    },token);
-                    if (!confirmed) throw new IOException("spotDL tamamlanmış dosyayı doğrulamadı.");
-                    log("BOXY_SP_DONE {}");
+                    await File.WriteAllTextAsync(single,"["+item.SpotifyData!.Value.GetRawText()+"]",token);
+                    var (_,args)=Command(job);
+                    args[1]=single;
+                    // Stage a single track so success does not depend on Rich's console logs.
+                    int output=args.IndexOf("--output");
+                    args[output+1]=Path.Combine(stage,"{artists} - {title}.{output-ext}");
+                    args.AddRange(new[]{"--threads","1","--log-level","INFO"});
+                    string? reason=null;
+                    try
+                    {
+                        await RunProcessAsync(exe,args,stage,line=>{
+                            var error=ErrorReason(line);
+                            if(error!=null && (reason==null || error.Contains("HTTP 403") || !reason.Contains("HTTP 403"))) reason=error;
+                            log(line);
+                        },token);
+                    }
+                    catch(OperationCanceledException){throw;}
+                    catch(Exception ex){throw new IOException(reason??ex.Message);}
+                    string ext="."+job.Format.ToLowerInvariant();
+                    var candidates=Directory.EnumerateFiles(stage,"*",SearchOption.AllDirectories)
+                        .Where(p=>Path.GetExtension(p).Equals(ext,StringComparison.OrdinalIgnoreCase) && new FileInfo(p).Length>0).ToArray();
+                    if(candidates.Length!=1) throw new IOException(reason??"Beklenen ses dosyası bulunamadı veya doğrulanamadı.");
+                    string audio=candidates[0];
+                    bool hasAudio=false;
+                    await RunProcessAsync(Path.Combine(Tools,"ffprobe.exe"),new[]{"-v","error","-select_streams","a:0","-show_entries","stream=codec_type","-of","default=noprint_wrappers=1:nokey=1",audio},stage,line=>{if(line.Trim()=="audio")hasAudio=true;else log(line);},token);
+                    if(!hasAudio)throw new IOException("Çıktı dosyasında okunabilir ses akışı bulunamadı.");
+                    token.ThrowIfCancellationRequested();
+                    string dest=Path.Combine(job.Folder,Path.GetFileName(audio));
+                    // Do not replace an existing file silently. Identical output is reused.
+                    if(File.Exists(dest))
+                    {
+                        using var oldFile=File.OpenRead(dest);
+                        using var newFile=File.OpenRead(audio);
+                        bool identical=oldFile.Length==newFile.Length && SHA256.HashData(oldFile).SequenceEqual(SHA256.HashData(newFile));
+                        if(identical) { log("Dosya zaten mevcut: "+dest); return; }
+                        string stem=Path.GetFileNameWithoutExtension(dest);
+                        int k=2;
+                        do { dest=Path.Combine(job.Folder,$"{stem} ({k++}){ext}"); } while(File.Exists(dest));
+                    }
+                    File.Move(audio,dest);
+                    log("Dosya doğrulandı: "+dest);
                 }
-                catch (OperationCanceledException) { throw; }
-                catch (Exception ex) { errors++; log("BOXY_SP_FAIL {}"); log(trackName+": "+ex.Message); }
-            }
-            if (errors>0) throw new IOException($"{errors} Spotify parçası indirilemedi.");
+                finally { try { Directory.Delete(stage,true); } catch {} }
+            });
         }
-        finally { try { Directory.Delete(temp,true); } catch { } }
+        finally { try { Directory.Delete(temp,true); } catch {} }
     }
     private static string TrackName(JsonElement track)
     {
-        string name=QueueProgress.Str(track,"name") ?? "Bilinmeyen parça";
+        string name=QueueProgress.Str(track,"name")??"Bilinmeyen parça";
         string? artist=QueueProgress.Str(track,"artist");
-        return string.IsNullOrWhiteSpace(artist) ? name : artist+" - "+name;
+        return string.IsNullOrWhiteSpace(artist)?name:artist+" - "+name;
     }
     private record Dependency(string Repo, string Release, Func<string,bool> Match, string[] Names, bool Zip);
     private static Dependency[] Dependencies => new[]

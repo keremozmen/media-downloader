@@ -1,4 +1,4 @@
-# Boxy Media Downloader · v0.3.0
+# Boxy Media Downloader · v0.4.0
 
 Windows 10/11 x64 için yerel, Türkçe medya indirme arayüzü. .NET 10 WPF'nin Microsoft Fluent teması, Windows sistem teması, açık/koyu seçenekleri, kart tabanlı düzen ve canlı indirme kuyruğu kullanılır.
 
@@ -25,3 +25,6 @@ EXE dijital olarak imzalanmamıştır. İlk motor kurulumu internet ve disk alan
 - https://github.com/spotDL/spotify-downloader
 - https://github.com/denoland/deno
 - https://github.com/yt-dlp/FFmpeg-Builds
+
+## v0.4.0 – İndirilemeyenler ve loglar
+Her çözümlenebilen liste öğesi ayrı takip edilir. Hatalı öğenin adı, bağlantısı ve nedeni karttaki uyarıdan veya Hatalar düğmesinden açılır. İşlem sonunda hata raporu otomatik açılır; kopyalanabilir veya TXT olarak kaydedilebilir. Kaynağın kimliğini gizlediği öğelerde bilinmeyen öğe ibaresi gösterilir. Durdurulan listelerde çözülmüş ancak denenmemiş öğeler de raporlanır. Logları kopyala düğmesi, ekrandaki kısaltmadan bağımsız olarak oturumun tamamını (Temizle'ye kadar) kopyalar. Spotify için her parça geçici klasörde oluşturulur, ffprobe ile ses akışı doğrulanır, sonra hedefe taşınır. Aynı isimli mevcut dosya üzerine yazılmaz; birebir aynıysa korunur, farklıysa numaralı isim verilir. Yeniden deneme mevcut Spotify parçalarını tekrar indirebilir. UTF-8 ve düz terminal ortamı Rich/cp1254 log hatasını azaltmak için ayarlanmıştır. Kaynak HTTP 403 ve eşleşme yok hataları ayrıca raporlanır; erişim hatalarının tamamen giderileceği garanti edilmez.

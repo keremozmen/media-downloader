@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<Job> jobs = new();
     private CancellationTokenSource? active;
     private bool ready;
+    private readonly System.Text.StringBuilder fullLog = new();
     private static readonly string SettingsPath = Path.Combine(Engine.Root, "folder.txt");
 
     public MainWindow()
@@ -64,7 +65,42 @@ public partial class MainWindow : Window
         catch (Exception ex) { Report(ex.Message); }
     }
     private void ClearLinks(object sender, RoutedEventArgs e) => Links.Clear();
-    private void ClearLog(object sender, RoutedEventArgs e) => Log.Clear();
+    private void ClearLog(object sender, RoutedEventArgs e) { fullLog.Clear(); Log.Clear(); }
+    private void CopyLog(object sender, RoutedEventArgs e)
+    {
+        try { if (fullLog.Length > 0) { Clipboard.SetText(fullLog.ToString()); StatusText.Text = "Tüm oturum logları kopyalandı."; } }
+        catch (Exception ex) { Report(ex.Message); }
+    }
+    private void ShowJobFailures(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: Job job }) ShowFailureReport(new[] {job});
+    }
+    private void ShowAllFailures(object sender, RoutedEventArgs e) => ShowFailureReport(jobs);
+    private void ShowFailureReport(System.Collections.Generic.IEnumerable<Job> source)
+    {
+        var affected = source.Where(j=>j.HasFailures).ToArray();
+        if (affected.Length == 0) { MessageBox.Show(this,"Henüz kayıtlı indirme hatası yok.","İndirilemeyenler"); return; }
+        string report = string.Join(Environment.NewLine+Environment.NewLine, affected.Select(j =>
+            $"{j.CollectionTitle} | {j.CountText}"+Environment.NewLine+j.FailureReport));
+        var window = new Window { Owner=this, Title="İndirilemeyen parçalar / videolar", Width=780, Height=520, MinWidth=420, MinHeight=300, WindowStartupLocation=WindowStartupLocation.CenterOwner };
+        var grid = new Grid { Margin=new Thickness(20) };
+        grid.RowDefinitions.Add(new RowDefinition { Height=GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height=new GridLength(1,GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height=GridLength.Auto });
+        var heading = new TextBlock { Text=$"{affected.Sum(j=>j.FailureEntries.Count)} hata / doğrulanamayan öğe kaydı", FontSize=20, FontWeight=FontWeights.SemiBold, Margin=new Thickness(0,0,0,12), TextWrapping=TextWrapping.Wrap };
+        grid.Children.Add(heading);
+        var box = new TextBox { Text=report, IsReadOnly=true, TextWrapping=TextWrapping.Wrap, VerticalScrollBarVisibility=ScrollBarVisibility.Auto, AcceptsReturn=true };
+        Grid.SetRow(box,1); grid.Children.Add(box);
+        var buttons = new StackPanel { Orientation=Orientation.Horizontal, HorizontalAlignment=HorizontalAlignment.Right, Margin=new Thickness(0,12,0,0) };
+        var copy = new Button { Content="Listeyi kopyala", Padding=new Thickness(12,6,12,6) };
+        copy.Click += (_,_)=>{ try { Clipboard.SetText(report); copy.Content="Kopyalandı"; } catch (Exception ex) { MessageBox.Show(window,ex.Message); } };
+        var save = new Button { Content="TXT kaydet", Padding=new Thickness(12,6,12,6), Margin=new Thickness(8,0,0,0) };
+        save.Click += (_,_)=>{ try { var dialog=new SaveFileDialog { FileName="indirilemeyenler.txt",Filter="Metin dosyası|*.txt",DefaultExt=".txt" }; if(dialog.ShowDialog(window)==true) File.WriteAllText(dialog.FileName,report,new System.Text.UTF8Encoding(true)); } catch(Exception ex) { MessageBox.Show(window,ex.Message); } };
+        var close = new Button { Content="Kapat", Padding=new Thickness(12,6,12,6), Margin=new Thickness(8,0,0,0) };
+        close.Click += (_,_)=>window.Close();
+        buttons.Children.Add(copy); buttons.Children.Add(save); buttons.Children.Add(close);
+        Grid.SetRow(buttons,2); grid.Children.Add(buttons); window.Content=grid; window.ShowDialog();
+    }
     private void BrowseFolder(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog { Title = "Kayıt klasörü seç" };
@@ -129,7 +165,8 @@ public partial class MainWindow : Window
     private void AppendLog(string line)
     {
         if (Log.Text.Length > 150000) Log.Text = Log.Text[^100000..];
-        Log.AppendText($"[{DateTime.Now:HH:mm:ss}] {line}{Environment.NewLine}"); Log.ScrollToEnd();
+        string entry=$"[{DateTime.Now:HH:mm:ss}] {line}{Environment.NewLine}";
+        fullLog.Append(entry); Log.AppendText(entry); Log.ScrollToEnd();
     }
     private void EngineLog(string line) => Dispatcher.InvokeAsync(() => AppendLog(line));
     private async void StartDownloads(object sender, RoutedEventArgs e)
@@ -153,23 +190,31 @@ public partial class MainWindow : Window
                     await Engine.RunAsync(job, line => Dispatcher.Invoke(() => {
                         if (!tracker.Accept(line)) AppendLog(line);
                     }), cts.Token);
-                    if (job.Total > job.Completed && job.Failed == 0) job.Failed = job.Total - job.Completed;
+                    if (job.Total > job.Completed + job.Failed)
+                        job.AddFailure("Kimliği bildirilmeyen öğeler",job.Url,$"{job.Total-job.Completed-job.Failed} öğe için sonuç doğrulanamadı.");
                     if (job.Completed == 0 && job.Failed == 0) throw new IOException("Motor tamamlanmış dosya bildirmedi.");
-                    job.Status = job.Failed > 0 ? "Hata" : "Tamamlandı";
+                    job.Status = job.HasFailures ? "Eksik / hata" : "Tamamlandı";
                     job.Indeterminate = false;
                     job.TransferText = job.Failed > 0 ? "Bazı öğeler indirilemedi." : "İşlem tamamlandı.";
                     if (job.Failed == 0 && job.Total > 0 && job.Completed == job.Total) job.Progress = 100;
 
                 }
                 catch (OperationCanceledException) { job.Status = "Durduruldu"; throw; }
-                catch (Exception ex) { job.Status = "Hata"; AppendLog(ex.Message); }
+                catch (Exception ex) {
+                    if (!job.HasFailures) job.AddFailure(job.CollectionTitle,job.Url,ex.Message);
+                    job.Status = "Eksik / hata"; job.TransferText="İndirilemeyenler listesine bak."; AppendLog(ex.Message);
+                }
                 finally { job.Indeterminate = false; job.OverallUnknown = false; RefreshQueue(); }
             }
-            StatusText.Text = pending.Any(j => j.Status == "Hata") ? "İşlem bitti · Hatalar var" : "İndirmeler tamamlandı";
+            StatusText.Text = pending.Any(j => j.HasFailures) ? "İşlem bitti · İndirilemeyen öğeler var" : "İndirmeler tamamlandı";
         }
         catch (OperationCanceledException) { Report("İşlem durduruldu."); }
         catch (Exception ex) { Report(ex.Message); }
-        finally { active = null; Busy(false); }
+        finally {
+            active = null; Busy(false);
+            var affected=pending.Where(j=>j.HasFailures).ToArray();
+            if (affected.Length>0) ShowFailureReport(affected);
+        }
     }
     private void StopDownloads(object sender, RoutedEventArgs e)
     {
@@ -199,6 +244,15 @@ public sealed class Job : INotifyPropertyChanged
     private double progress;
     private bool indeterminate, overallUnknown, estimated;
     private int total, completed, failed;
+    public ObservableCollection<FailureEntry> FailureEntries { get; } = new();
+    public bool HasFailures => FailureEntries.Count>0;
+    public string FailureButtonText => $"⚠ {FailureEntries.Count} kayıt · İndirilemeyenleri göster";
+    public string FailureReport => string.Join(Environment.NewLine+Environment.NewLine,FailureEntries.Select((f,i)=>$"{i+1}. {f.Title}{Environment.NewLine}Bağlantı: {f.Url}{Environment.NewLine}Neden: {f.Reason}"));
+    public void AddFailure(string title,string url,string reason)
+    {
+        FailureEntries.Add(new FailureEntry(title,url,reason)); Failed++;
+        Changed(nameof(HasFailures)); Changed(nameof(FailureButtonText)); Changed(nameof(FailureReport));
+    }
     public string Status { get => status; set { status = value; Changed(nameof(Status)); } }
     public string CollectionTitle { get => collectionTitle; set { collectionTitle = value; Changed(nameof(CollectionTitle)); } }
     public string CurrentTitle { get => currentTitle; set { currentTitle = value; Changed(nameof(CurrentTitle)); } }
@@ -221,6 +275,7 @@ public sealed class Job : INotifyPropertyChanged
     }
     public void ResetProgress()
     {
+        FailureEntries.Clear(); Changed(nameof(HasFailures)); Changed(nameof(FailureButtonText)); Changed(nameof(FailureReport));
         Total = Completed = Failed = 0; Progress = 0; Indeterminate = OverallUnknown = true; Estimated = false;
         CurrentTitle = "Bilgiler alınıyor…"; TransferText = "Bağlantı çözümleniyor";
     }
@@ -232,3 +287,5 @@ public sealed class Job : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     private void Changed(string property) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
 }
+
+public sealed record FailureEntry(string Title,string Url,string Reason);
