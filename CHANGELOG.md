@@ -1,5 +1,11 @@
 # Sürüm geçmişi
 
+## v1.1.0 — macOS ilk sürüm
+- Native SwiftUI Mac arayüzü, Apple Silicon ve Intel için ayrı paketler.
+- Homebrew/pipx motor kurulumu, kuyruk, ses/video ayarları, Spotify motor raporu ve loglar.
+- Windows özellikleri korunur. Mac sürümü ilk porttur; Windows'un gelişmiş profilleri, bağımsız Spotify yedek motoru ve oturum kasası henüz taşınmadı.
+- İki macOS mimarisi ve Windows testleri başarılı olursa aynı GitHub sürümünde yayınlanır.
+
 ## v1.0.0 — İlk tam sürüm
 - Windows 10/11 x64 tek EXE, Fluent WPF arayüzü.
 - v0.8.4 özellikleri korunur: yerel şifreli oturum, temiz dosya adları, doğrulama ve bağımsız motor.

@@ -1,6 +1,6 @@
 # Media Downloader
 
-**v1.0.0 · Windows 10/11 x64 · Türkçe · Tek EXE**
+**v1.1.0 · Windows 10/11 x64 + macOS 13+ (Apple Silicon ve Intel) · Türkçe**
 
 Yerel medya indirme ve dönüştürme uygulaması. .NET 10 WPF / Microsoft Fluent arayüzü, açık/koyu tema ve canlı işlem kuyruğu.
 
@@ -10,7 +10,17 @@ Yerel medya indirme ve dönüştürme uygulaması. .NET 10 WPF / Microsoft Fluen
 
 Sürüm sayfasındaki **MediaDownloader.exe** dosyasını indirip çalıştır. Kurulum, Python veya .NET runtime yüklemen gerekmez. İlk çalıştırmada gerekli motorlar resmi GitHub Releases sayfalarından indirilir. EXE dijital olarak imzalanmamıştır; sürümde SHA256.txt sağlanır.
 
-## Özellikler
+## macOS (ilk sürüm)
+
+- Apple Silicon (M1 ve sonrası): `MediaDownloader-macos-arm64.zip`
+- Intel: `MediaDownloader-macos-x86_64.zip`
+- macOS 13 Ventura veya sonrası hedeflenir. ZIP'i açıp Media Downloader.app'i Applications klasörüne taşı. Uygulama ad-hoc imzalıdır, Apple Developer ID ile imzalanmamış ve noter onayı almamıştır; Gatekeeper uyarısı çıkabilir. Yalnızca kaynağı ve SHA-256 özetini doğruladığın uygulamayı kullan.
+- [Homebrew](https://brew.sh/) yüklüyse uygulamadaki **Motorları kur** düğmesi yt-dlp, FFmpeg/FFprobe, Deno, pipx ve spotDL kurulumunu başlatır. Alternatif: `brew install yt-dlp ffmpeg deno pipx`, ardından `pipx install spotdl`. Motorlar uygulamaya gömülü değildir.
+- SwiftUI arayüzünde ses/video formatları, kalite, klasör seçimi, seri kuyruk, Spotify listeleri (spotDL), loglar ve hata sonrası tekrar kuyruğa alma vardır.
+- Mac ilk sürümünde Windows'a özel DPAPI oturum saklama, gelişmiş TV/codec profilleri, bağımsız Spotify yedek motoru, parça bazında doğrulama/kimlik indeksi ve otomatik eksik parça yeniden denemesi henüz yoktur. Spotify başarı sayısı motorun arşiv raporudur, dosya bazında bağımsız doğrulama değildir. Kaynak erişim hataları ve aynı başlıklı dosyalar sınırlama oluşturabilir.
+- Derleme: `xcrun swiftc -swift-version 5 -parse-as-library -O macOS/MediaDownloader.swift -o MediaDownloader`. GitHub Actions ayrı mimarilerde .app paketler, çevrimdışı argüman testini çalıştırır ve ZIP/SHA-256 oluşturur.
+
+## Özellikler (Windows)
 
 - YouTube ve desteklenen diğer medya kaynakları; Spotify parça, albüm ve liste metadata/eşleştirmesi.
 - Ses: MP3, M4A, OPUS, WAV, FLAC. Video: MP4, MKV, WEBM, MOV, AVI, MPG; 144p–4320p veya en iyi mevcut çözünürlük.

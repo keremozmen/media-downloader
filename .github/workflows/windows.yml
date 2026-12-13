@@ -1,4 +1,4 @@
-name: Windows build
+name: Windows and macOS release
 on:
   push:
     branches: [main]
@@ -7,10 +7,10 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: windows-${{ github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,17 +47,60 @@ jobs:
             artifacts/MediaDownloader.exe
             artifacts/SHA256.txt
           if-no-files-found: error
-      - name: Publish latest release
-        if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native SwiftUI application and run offline tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="build/Media Downloader.app"
+          mkdir -p "$APP/Contents/MacOS" artifacts
+          cp macOS/Info.plist "$APP/Contents/Info.plist"
+          xcrun swiftc -swift-version 5 -parse-as-library -O -target "${{ matrix.arch }}-apple-macos13.0" \
+            macOS/MediaDownloader.swift -o "$APP/Contents/MacOS/MediaDownloader"
+          codesign --force --sign - "$APP"
+          codesign --verify --strict "$APP"
+          "$APP/Contents/MacOS/MediaDownloader" --self-test
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "artifacts/MediaDownloader-macos-${{ matrix.arch }}.zip"
+          (cd artifacts && shasum -a 256 "MediaDownloader-macos-${{ matrix.arch }}.zip" > "SHA256-macos-${{ matrix.arch }}.txt")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MediaDownloader-macos-${{ matrix.arch }}
+          path: artifacts/*
+          if-no-files-found: error
+  release:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Publish release with both platforms
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: pwsh
+        shell: bash
         run: |
-          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { 'v1.0.0' }
-          gh release view $tag 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host 'Release already exists. Use the Actions artifact for this build, or push a new version tag.'
-          } else {
-            gh release create $tag artifacts/MediaDownloader.exe artifacts/SHA256.txt --target $env:GITHUB_SHA --title "Media Downloader $tag" --notes 'First full release. Windows 10/11 x64 standalone, unsigned executable; Fluent interface, audio/video conversion, verified Spotify metadata workflow, clean filenames and optional encrypted local session. SHA-256 checksum included. Offline UI tests passed; live source access varies. See README and CHANGELOG for details.' --latest
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+          set -euo pipefail
+          TAG=v1.1.0
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "$TAG" ]] || { echo "Version tag does not match build"; exit 1; }
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; new build artifacts are available in Actions."
+          else
+            gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "Media Downloader $TAG" \
+              --notes "Windows x64 and initial native macOS edition (Apple Silicon and Intel). macOS requires macOS 13+ and separately installed engines via Homebrew/pipx; initial macOS feature set is smaller than Windows. Builds are not Developer ID signed/notarized. Windows queue and macOS command smoke tests are required before release. See README for limitations and authorized use." --latest
+          fi

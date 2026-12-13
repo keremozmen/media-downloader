@@ -14,3 +14,7 @@ session/
 file-index/
 *.log
 *.spotdl
+
+# macOS build outputs
+build/
+.DS_Store
