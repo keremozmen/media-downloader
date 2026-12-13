@@ -272,11 +272,20 @@ public partial class MainWindow : Window
             if(!spotTracker.Accept("BOXY_META {\"total\":118,\"seconds\":15}") || spotJob.Total!=118 ||
                 !spotJob.Indeterminate || !ActivityDetail.Text.Contains("118") || !ActivityDetail.Text.Contains("15 sn"))
                 throw new InvalidOperationException("Spotify metadata ilerlemesi doğrulanamadı.");
-            var metadataArgs=Engine.SpotifyMetadataArgs(spotJob.Url,"test.spotdl","ffmpeg.exe");
-            if(!metadataArgs.Contains("%(message)a") || metadataArgs.Last()!="--lyrics")
-                throw new InvalidOperationException("Spotify güvenli log/metadata seçenekleri eksik.");
+            var fastArgs=Engine.FastSpotifyArgs(spotJob,"result.spotdl","errors.txt","archive.txt");
+            if(fastArgs[0]!="download" || !fastArgs.Contains("%(message)a") || fastArgs.Last()!="--lyrics" ||
+                fastArgs[fastArgs.IndexOf("--threads")+1]!="6" || !fastArgs.Contains("--archive") ||
+                !fastArgs.Contains("--save-errors") || fastArgs.Contains("save"))
+                throw new InvalidOperationException("Spotify hızlı indirme argümanları eksik.");
+            if(Engine.DecodeSpotLog(@"'Found 118 songs in D\xfc\u011f\xfcnde \U0001f483 (Playlist)'")!="Found 118 songs in Düğünde 💃 (Playlist)")
+                throw new InvalidOperationException("Spotify emoji log dönüşümü başarısız.");
+            if(!spotTracker.Accept("BOXY_SP_FAST {\"total\":118,\"reported\":12,\"title\":\"Deneme\",\"current\":\"Parça\",\"stage\":\"İndiriliyor\",\"seconds\":20}") ||
+                spotJob.LiveReported!=12 || spotJob.Completed!=0 || !ActivityDetail.Text.Contains("12/118"))
+                throw new InvalidOperationException("Spotify canlı paralel indirme sayacı doğrulanamadı.");
+            if(!spotTracker.Accept("BOXY_BATCH_LIST {\"title\":\"Deneme\",\"total\":118}") || spotJob.LiveReported.HasValue)
+                throw new InvalidOperationException("Spotify doğrulama geçişi başarısız.");
             FinishActivity("Test tamamlandı","1/1",100);
-            App.WriteSmokeResult("PASS: queue, all TV presets, progress, activity bubble, icon, Spotify metadata status and safe log args.");
+            App.WriteSmokeResult("PASS: queue, all TV presets, progress, activity bubble, icon, Spotify direct download args, emoji decoding and provisional progress.");
             Application.Current.Shutdown(0);
         }
         catch(Exception ex)
@@ -344,7 +353,9 @@ public partial class MainWindow : Window
     {
         var job=activityJob;
         if(job==null)return;
-        string ordinal=job.Total>0 && job.CurrentIndex>0 ? $"Parça / video {job.CurrentIndex}/{job.Total}" : "Liste bilgileri alınıyor";
+        string ordinal=job.LiveReported.HasValue
+            ? $"Motor: {job.LiveReported}/{(job.Total>0?job.Total.ToString():"?")} tamamladı"
+            : job.Total>0 && job.CurrentIndex>0 ? $"Parça / video {job.CurrentIndex}/{job.Total}" : "Liste bilgileri alınıyor";
         ActivityHeading.Text=$"Kuyruk {activityPosition}/{activityTotal} · {job.CollectionTitle}";
         ActivityHeading.ToolTip=ActivityHeading.Text;
         ActivityDetail.Text=$"{ordinal} · {job.CurrentTitle} · {job.TransferText}";
@@ -403,7 +414,7 @@ public partial class MainWindow : Window
                     if (!job.HasFailures) job.AddFailure(job.CollectionTitle,job.Url,ex.Message);
                     job.Status = "Eksik / hata"; job.TransferText="İndirilemeyenler listesine bak."; AppendLog(ex.Message);
                 }
-                finally { job.Indeterminate = false; job.OverallUnknown = false; RefreshQueue(); }
+                finally { job.LiveReported=null; job.Indeterminate = false; job.OverallUnknown = false; RefreshQueue(); }
             }
             StatusText.Text = pending.Any(j => j.HasFailures) ? "İşlem bitti · İndirilemeyen öğeler var" : "İndirmeler tamamlandı";
         }
@@ -448,6 +459,8 @@ public sealed class Job : INotifyPropertyChanged
     private double progress;
     private bool indeterminate, overallUnknown, estimated;
     private int total, completed, failed, currentIndex;
+    private int? liveReported;
+    public int? LiveReported { get=>liveReported; set { liveReported=value; Changed(nameof(LiveReported)); UpdateCounts(); } }
     public int CurrentIndex { get => currentIndex; set { currentIndex=Math.Max(0,value); Changed(nameof(CurrentIndex)); } }
     public ObservableCollection<FailureEntry> FailureEntries { get; } = new();
     public bool HasFailures => FailureEntries.Count>0;
@@ -469,9 +482,9 @@ public sealed class Job : INotifyPropertyChanged
     public int Total { get => total; set { total = Math.Max(0,value); UpdateCounts(); } }
     public int Completed { get => completed; set { completed = Math.Max(0,value); UpdateCounts(); } }
     public int Failed { get => failed; set { failed = Math.Max(0,value); UpdateCounts(); } }
-    public string CountText => Total > 0 ? $"{Completed} / {Total} tamamlandı" + (Failed > 0 ? $" · {Failed} hata" : "") : $"{Completed} tamamlandı · Toplam bilinmiyor";
-    public double OverallProgress => Total > 0 ? Math.Min(100, 100.0 * Completed / Total) : 0;
-    public string OverallText => Total > 0 ? $"%{OverallProgress:0}" : "—";
+    public string CountText => LiveReported.HasValue ? $"Motor: {LiveReported}/{(Total>0?Total.ToString():"?")} · doğrulama bekleniyor" : Total > 0 ? $"{Completed} / {Total} tamamlandı" + (Failed > 0 ? $" · {Failed} hata" : "") : $"{Completed} tamamlandı · Toplam bilinmiyor";
+    public double OverallProgress => Total > 0 ? Math.Min(100, 100.0 * (LiveReported??Completed) / Total) : 0;
+    public string OverallText => Total > 0 ? (LiveReported.HasValue?"≈ ":"")+$"%{OverallProgress:0}" : "—";
     public string CurrentPercent => Indeterminate ? "—" : (Estimated ? "≈ " : "") + $"%{Progress:0}";
     public Job(string url, string format, string quality, string folder, bool playlist, VideoSettings? video=null)
     {
@@ -482,6 +495,7 @@ public sealed class Job : INotifyPropertyChanged
     public void ResetProgress()
     {
         FailureEntries.Clear(); Changed(nameof(HasFailures)); Changed(nameof(FailureButtonText)); Changed(nameof(FailureReport));
+        LiveReported=null;
         Total = Completed = Failed = CurrentIndex = 0; Progress = 0; Indeterminate = OverallUnknown = true; Estimated = false;
         CurrentTitle = "Bilgiler alınıyor…"; TransferText = "Bağlantı çözümleniyor";
     }

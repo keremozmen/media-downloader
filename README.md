@@ -1,4 +1,4 @@
-# Media Downloader · v0.6.1
+# Media Downloader · v0.7.0
 
 Windows 10/11 x64 için yerel, Türkçe medya indirme arayüzü. .NET 10 WPF'nin Microsoft Fluent teması, Windows sistem teması, açık/koyu seçenekleri, kart tabanlı düzen ve canlı indirme kuyruğu kullanılır.
 
@@ -40,3 +40,6 @@ Media Downloader adı, özel mavi indirme logosu ve çok çözünürlüklü Wind
 
 ## v0.6.1 — Spotify liste hazırlığı
 spotDL logları Python logging ASCII dönüşümüyle (%%(message)a) Rich'e gönderilir; gerçek Türkçe/emoji başlıkları UTF-8 JSON'dan okunur. Liste hazırlığı sırasında şarkı sözleri önceden aranmaz. Bulunan parça sayısı ve geçen süre arayüzde gösterilir. Liste hazırlığı 5 dakika, tek Spotify parçası 10 dakika ile sınırlıdır; iptal veya süre aşımında motor işlemi sonlandırılır ve hata bildirilir. Windows CI metadata bildirimini ve argümanları çevrimdışı test eder; canlı Spotify erişimi ayrı doğrulanmalıdır.
+
+## v0.7.0 — Spotify hızlı mod
+Önceki save + tek parça başına yeni süreç mimarisi kaldırıldı. Bir playlist için tek spotDL download işlemi ve 6 paralel işçi kullanılır. Şarkı sözü araması kapalı; metadata ve kapak korunur. Üst bildirim ve kuyruk, motorun bildirdiği geçici başarı sayısı ile en son aktif parça adını gösterir (paralel işlemede sıra numarası değildir). Sonuçlar .spotdl JSON, başarılı kimlik arşivi, hata dosyası ve FFprobe ile doğrulanır. Yeni dosya adları Spotify kimliğiyle başlar; aynı kimlikli mevcut dosya spotDL tarafından atlanabilir, eski kimliksiz dosyalar tekrar indirilebilir. 5 dakika motor çıktısı gelmezse zaman aşımı uygulanır. İptalde mevcut çıktı dosyaları korunur; spotDL sonuç manifestini yazmadıysa tüm eksik parça adları bilinemez. Canlı hız/erişilebilirlik kaynak servisler, ağ ve donanıma bağlıdır.

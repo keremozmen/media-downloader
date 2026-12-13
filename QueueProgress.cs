@@ -76,6 +76,18 @@ internal sealed class QueueProgress
                     Item(data);
                     if (done.Add(current)) job.Completed++;
                     job.Progress=100; job.Indeterminate=false; job.TransferText="Dosya hazır"; break;
+                case "BOXY_SP_FAST":
+                    int fastTotal=Number(data,"total"), fastReported=Number(data,"reported");
+                    if(fastTotal>0)job.Total=fastTotal;
+                    job.LiveReported=fastReported;
+                    job.CollectionTitle=Str(data,"title")??"Spotify listesi";
+                    job.CurrentTitle=Str(data,"current")??"Spotify";
+                    job.Status="Paralel indirme";
+                    job.TransferText=$"{Str(data,"stage")} · {Engine.SpotifyWorkers} paralel · {Number(data,"seconds")} sn";
+                    job.Indeterminate=job.Total<=0;
+                    job.Estimated=true;
+                    job.Progress=job.Total>0?100.0*fastReported/job.Total:0;
+                    break;
                 case "BOXY_META":
                     int found=Number(data,"total"), seconds=Number(data,"seconds");
                     if(found>0)job.Total=found;
@@ -85,7 +97,7 @@ internal sealed class QueueProgress
                     job.Indeterminate=true;
                     break;
                 case "BOXY_BATCH_LIST":
-                    batch=true; job.CollectionTitle=Str(data,"title")??"Liste"; job.Total=Number(data,"total"); break;
+                    batch=true; job.LiveReported=null; job.CollectionTitle=Str(data,"title")??"Liste"; job.Total=Number(data,"total"); break;
                 case "BOXY_BATCH_ITEM":
                     batchTitle=Str(data,"title")??"Bilinmeyen öğe";
                     job.CurrentIndex=Number(data,"index");
@@ -109,7 +121,7 @@ internal sealed class QueueProgress
     }
     private void SpotStage(string line)
     {
-        if (job.Total<=0) return;
+        if (job.Total<=0 || job.LiveReported.HasValue) return;
         string lower=line.ToLowerInvariant();
         // These are processing milestones, not a measurement of network bytes.
         if (lower.Contains(": searching for song")) Stage(25,"Kaynak aranıyor");
