@@ -24,7 +24,7 @@ internal static class Engine
     }
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/0.8.1");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/0.8.2");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
     internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV" or "AVI" or "MPG";
@@ -377,9 +377,175 @@ internal static class Engine
         catch(OperationCanceledException){throw;}
         catch(Exception ex){log("Ses doğrulama: "+ex.Message);return false;}
     }
+
+    // Keep the fast spotDL path. A known, matched source can be processed by
+    // the independent executable if spotDL's embedded downloader fails.
+    internal static bool CanUseIndependentSource(string reason) =>
+        !IsAuthenticationError(reason) &&
+        !reason.Contains("HTTP 403",StringComparison.OrdinalIgnoreCase) &&
+        !reason.Contains("HTTP Error 403",StringComparison.OrdinalIgnoreCase) &&
+        (reason.Contains("YT-DLP download error",StringComparison.OrdinalIgnoreCase) ||
+         reason.Contains("Requested format is not available",StringComparison.OrdinalIgnoreCase));
+    internal static List<string> IndependentAudioArgs(Job job,string source,string stage)
+    {
+        if(!IsYoutubeVideo(source) || IsVideo(job.Format))
+            throw new ArgumentException("Geçerli eşleşen ses kaynağı gerekli.");
+        string f=job.Format.ToLowerInvariant();
+        var args=new List<string>{"--ignore-config","--no-colors","--newline","--no-playlist",
+            "--no-overwrites","--ffmpeg-location",Tools,"--js-runtimes","deno:"+Path.Combine(Tools,"deno.exe"),
+            "--retries","1","--fragment-retries","1","--socket-timeout","20",
+            "-f","bestaudio/best","-x","--audio-format",f,"-o",Path.Combine(stage,"source.%(ext)s")};
+        if(f is not ("wav" or "flac"))args.AddRange(new[]{"--audio-quality",job.Quality=="En iyi"?"0":job.Quality.Replace(" kbps","K")});
+        if(job.CookieFile!=null){ValidateCookieFile(job.CookieFile);args.AddRange(new[]{"--cookies",job.CookieFile});}
+        args.AddRange(new[]{"--",source});
+        return args;
+    }
+    private static string ArtistText(JsonElement track)
+    {
+        if(track.TryGetProperty("artists",out var artists) && artists.ValueKind==JsonValueKind.Array)
+        {
+            string joined=string.Join(", ",artists.EnumerateArray().Where(v=>v.ValueKind==JsonValueKind.String)
+                .Select(v=>v.GetString()).Where(v=>!string.IsNullOrWhiteSpace(v)));
+            if(joined.Length>0)return joined;
+        }
+        return QueueProgress.Str(track,"artist")??"Bilinmeyen sanatçı";
+    }
+    private static string SafeTrackStem(RetryTrack item)
+    {
+        string name=ArtistText(item.Track)+" - "+(QueueProgress.Str(item.Track,"name")??item.Title);
+        var invalid=Path.GetInvalidFileNameChars();
+        name=new string(name.Select(c=>invalid.Contains(c)||char.IsControl(c)?'_':c).ToArray()).Trim(' ','.');
+        if(name.Length>140){name=name[..140];if(char.IsHighSurrogate(name[^1]))name=name[..^1];name=name.TrimEnd(' ','.');}
+        return "["+item.Id+"] "+(name.Length==0?"Parça":name);
+    }
+    internal static List<string> IndependentTagArgs(JsonElement track,string input,string output,string? cover)
+    {
+        var args=new List<string>{"-hide_banner","-nostdin","-v","error","-n","-i",input};
+        if(cover!=null)args.AddRange(new[]{"-i",cover});
+        args.AddRange(new[]{"-map","0:a:0","-c:a","copy","-map_metadata","-1"});
+        if(cover!=null)args.AddRange(new[]{"-map","1:v:0","-c:v","mjpeg","-disposition:v:0","attached_pic",
+            "-metadata:s:v:0","title=Album cover","-metadata:s:v:0","comment=Cover (Front)"});
+        void Add(string key,string? value){if(!string.IsNullOrWhiteSpace(value))args.AddRange(new[]{"-metadata",key+"="+value});}
+        string? Count(string a,string b)
+        {
+            string? n=QueueProgress.Str(track,a),total=QueueProgress.Str(track,b);
+            return string.IsNullOrWhiteSpace(n)?null:string.IsNullOrWhiteSpace(total)?n:n+"/"+total;
+        }
+        Add("title",QueueProgress.Str(track,"name"));Add("artist",ArtistText(track));
+        Add("album",QueueProgress.Str(track,"album_name"));Add("album_artist",QueueProgress.Str(track,"album_artist"));
+        Add("date",QueueProgress.Str(track,"date")??QueueProgress.Str(track,"year"));
+        Add("track",Count("track_number","tracks_count"));Add("disc",Count("disc_number","disc_count"));
+        Add("ISRC",QueueProgress.Str(track,"isrc"));Add("publisher",QueueProgress.Str(track,"publisher"));
+        Add("copyright",QueueProgress.Str(track,"copyright_text"));
+        if(track.TryGetProperty("genres",out var genres) && genres.ValueKind==JsonValueKind.Array)
+            Add("genre",string.Join(", ",genres.EnumerateArray().Where(v=>v.ValueKind==JsonValueKind.String).Select(v=>v.GetString())));
+        // Preserve lyrics already present in metadata; do not start a new lyrics search here.
+        Add("lyrics",QueueProgress.Str(track,"lyrics"));
+        if(Path.GetExtension(output).Equals(".mp3",StringComparison.OrdinalIgnoreCase))
+            args.AddRange(new[]{"-id3v2_version","3"});
+        args.Add(output);return args;
+    }
+    private static async Task<string?> TryCoverAsync(JsonElement track,string stage,Action<string> log,CancellationToken token)
+    {
+        string? url=QueueProgress.Str(track,"cover_url");
+        if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||uri.Scheme!="https"||uri.UserInfo.Length!=0||
+            uri.Host is not ("i.scdn.co" or "image-cdn-ak.spotifycdn.com" or "image-cdn-fa.spotifycdn.com"))return null;
+        try
+        {
+            using var limit=CancellationTokenSource.CreateLinkedTokenSource(token);
+            limit.CancelAfter(TimeSpan.FromSeconds(15));
+            using var response=await Http.GetAsync(uri,HttpCompletionOption.ResponseHeadersRead,limit.Token);
+            response.EnsureSuccessStatusCode();
+            if(response.Content.Headers.ContentLength is > 8_000_000)return null;
+            using var stream=await response.Content.ReadAsStreamAsync(limit.Token);
+            using var image=new MemoryStream();byte[] buffer=new byte[32768];int n;
+            while((n=await stream.ReadAsync(buffer.AsMemory(),limit.Token))>0)
+            {
+                if(image.Length+n>8_000_000)return null;
+                image.Write(buffer,0,n);
+            }
+            if(image.Length==0)return null;
+            string cover=Path.Combine(stage,"cover.jpg");
+            await File.WriteAllBytesAsync(cover,image.ToArray(),limit.Token);
+            return cover;
+        }
+        catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
+        catch(Exception){log("Kapak alınamadı; ses ve diğer etiketler korunacak.");return null;}
+    }
+    private static async Task IndependentSpotifyFallbackAsync(Job job,string temp,Dictionary<string,RetryTrack> pending,
+        HashSet<string> recovered,Dictionary<string,string> reasons,HashSet<string> attempted,int total,int alreadyVerified,
+        Action<string> log,CancellationToken token)
+    {
+        foreach(var item in pending.Values.ToArray())
+        {
+            token.ThrowIfCancellationRequested();
+            if(attempted.Contains(item.Id)||!CanUseIndependentSource(reasons[item.Id]))continue;
+            string? source=job.ManualSource??ExtractYoutubeUrl(item.Reason)??QueueProgress.Str(item.Track,"download_url")
+                ??ExtractYoutubeUrl(reasons[item.Id]);
+            if(source==null||!IsYoutubeVideo(source))continue;
+            attempted.Add(item.Id);
+            string stage=Path.Combine(temp,"direct-"+item.Id);
+            Directory.CreateDirectory(stage);
+            string ext="."+job.Format.ToLowerInvariant(),input=Path.Combine(stage,"source"+ext),tagged=Path.Combine(stage,"tagged"+ext);
+            string? lastError=null;
+            log("Bağımsız yt-dlp: "+item.Title);
+            log("BOXY_SP_RETRY "+JsonSerializer.Serialize(new {round=1,total,verified=alreadyVerified+recovered.Count,remaining=pending.Count,current="Bağımsız motor: "+item.Title}));
+            try
+            {
+                await RunProcessAsync(Path.Combine(Tools,"yt-dlp.exe"),IndependentAudioArgs(job,source,stage),stage,line=>{
+                    if(ErrorReason(line) is string err)lastError=err;
+                    log("[Bağımsız] "+line);
+                },token,TimeSpan.FromMinutes(3),idleTimeout:true);
+                if(!await ProbeAudioAsync(input,log,token))throw new IOException("Bağımsız motor geçerli ses dosyası üretmedi.");
+                string? cover=job.Format is "MP3" or "M4A" or "FLAC"?await TryCoverAsync(item.Track,stage,log,token):null;
+                try
+                {
+                    await RunProcessAsync(Path.Combine(Tools,"ffmpeg.exe"),IndependentTagArgs(item.Track,input,tagged,cover),
+                        stage,line=>log("[Etiket] "+line),token,TimeSpan.FromMinutes(1));
+                }
+                catch(OperationCanceledException){throw;}
+                catch(Exception) when(cover!=null)
+                {
+                    log("Kapak gömülemedi; kapaksız etiketleme deneniyor.");
+                    File.Delete(tagged);
+                    await RunProcessAsync(Path.Combine(Tools,"ffmpeg.exe"),IndependentTagArgs(item.Track,input,tagged,null),
+                        stage,line=>log("[Etiket] "+line),token,TimeSpan.FromMinutes(1));
+                }
+                if(!await ProbeAudioAsync(tagged,log,token))throw new IOException("Etiketli ses dosyası doğrulanamadı.");
+                string stem=SafeTrackStem(item),dest=Path.Combine(job.Folder,stem+ext);
+                int suffix=2;
+                while(File.Exists(dest))dest=Path.Combine(job.Folder,stem+" ("+(suffix++)+")"+ext);
+                File.Move(tagged,dest);
+                recovered.Add(item.Id);pending.Remove(item.Id);
+                log("BAĞIMSIZ MOTOR BAŞARILI: "+item.Title+" · "+dest);
+                log("BOXY_SP_RETRY "+JsonSerializer.Serialize(new {round=1,total,verified=alreadyVerified+recovered.Count,remaining=pending.Count,current=item.Title}));
+            }
+            catch(OperationCanceledException){throw;}
+            catch(Exception ex)
+            {
+                string reason=lastError??ex.Message;
+                reasons[item.Id]+=" | Bağımsız motor: "+reason;
+                log("Bağımsız motor başarısız: "+item.Title+" · "+reason);
+                if(IsAuthenticationError(reason)||reason.Contains("HTTP 403",StringComparison.OrdinalIgnoreCase)||reason.Contains("HTTP Error 403",StringComparison.OrdinalIgnoreCase))
+                {
+                    log("Kaynak erişimi reddedildi; bağımsız motorun kalan denemeleri durduruldu.");
+                    foreach(var rest in pending.Values)
+                        if(CanUseIndependentSource(reasons[rest.Id]))
+                        {
+                            attempted.Add(rest.Id);
+                            if(rest.Id!=item.Id)reasons[rest.Id]+=" | Bağımsız motor: kaynak erişimi reddedildiği için ek deneme yapılmadı.";
+                        }
+                    break;
+                }
+            }
+            finally{try{Directory.Delete(stage,true);}catch{}}
+        }
+    }
     private static async Task RetrySpotifyFailuresAsync(Job job,string temp,Dictionary<string,RetryTrack> pending,
         HashSet<string> recovered,Dictionary<string,string> reasons,int total,int alreadyVerified,Action<string> log,CancellationToken token)
     {
+        var independentAttempted=new HashSet<string>(StringComparer.Ordinal);
+        await IndependentSpotifyFallbackAsync(job,temp,pending,recovered,reasons,independentAttempted,total,alreadyVerified,log,token);
         for(int round=1;round<=2 && pending.Count>0;round++)
         {
             token.ThrowIfCancellationRequested();
@@ -391,8 +557,8 @@ internal static class Engine
             Directory.CreateDirectory(stage);
             string input=Path.Combine(stage,"input.spotdl"),save=Path.Combine(stage,"results.spotdl"),
                 errors=Path.Combine(stage,"errors.txt"),archive=Path.Combine(stage,"archive.txt");
-            var candidates=pending.Values.Where(t=>!IsAuthenticationError(reasons[t.Id])).ToArray();
-            if(candidates.Length==0){log("YouTube oturum doğrulaması istiyor; aynı istekler tekrar gönderilmeyecek.");break;}
+            var candidates=pending.Values.Where(t=>!independentAttempted.Contains(t.Id)&&!IsAuthenticationError(reasons[t.Id])).ToArray();
+            if(candidates.Length==0){log("Ek güvenli tekrar adayı kalmadı.");break;}
             var payload=candidates.Select(t=>RetryMetadata(t.Track,job.ManualSource??(round==1?ExtractYoutubeUrl(t.Reason):null)));
             await File.WriteAllTextAsync(input,"["+string.Join(",",payload)+"]",token);
             string? lastError=null;
@@ -441,6 +607,7 @@ internal static class Engine
                     reasons[item.Id]+=$" | Deneme {round+1}: {reason}";
                 }
             }
+            await IndependentSpotifyFallbackAsync(job,temp,pending,recovered,reasons,independentAttempted,total,alreadyVerified,log,token);
             // A widespread explicit access challenge is not a transient connection failure.
             if(ids.Count==0 && candidates.Count(t=>IsAuthenticationError(reasons[t.Id]))>=2)
             {

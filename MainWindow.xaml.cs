@@ -384,6 +384,20 @@ public partial class MainWindow : Window
             if(!Engine.IsSpotifyTrack(one.Url)||!Engine.IsYoutubeVideo(one.ManualSource!) ||
                 Engine.FastSpotifyArgs(one,"s","e","a")[1]!=one.ManualSource+"|"+one.Url)
                 throw new InvalidOperationException("Manuel kaynak eşleştirme başarısız.");
+            if(!Engine.CanUseIndependentSource("AudioProviderError: Requested format is not available") ||
+                Engine.CanUseIndependentSource("YT-DLP download error: Sign in to confirm you’re not a bot") ||
+                Engine.CanUseIndependentSource("YT-DLP download error: HTTP Error 403"))
+                throw new InvalidOperationException("Bağımsız motor hata sınıflandırması yanlış.");
+            var directArgs=Engine.IndependentAudioArgs(one,one.ManualSource!,folder);
+            if(!directArgs.Contains("bestaudio/best") || !directArgs.Contains("--js-runtimes") ||
+                directArgs.Last()!=one.ManualSource || directArgs.Contains("--cookies"))
+                throw new InvalidOperationException("Bağımsız motor argümanları yanlış.");
+            using(var tagDoc=System.Text.Json.JsonDocument.Parse("{\"name\":\"Test\",\"artists\":[\"Artist A\",\"Artist B\"],\"album_name\":\"Album\",\"track_number\":2,\"tracks_count\":8}"))
+            {
+                var tags=Engine.IndependentTagArgs(tagDoc.RootElement,"in.mp3","out.mp3","cover.jpg");
+                if(!tags.Contains("artist=Artist A, Artist B")||!tags.Contains("track=2/8")||!tags.Contains("attached_pic")||!tags.Contains("copy"))
+                    throw new InvalidOperationException("Bağımsız motor metadata argümanları yanlış.");
+            }
             var retryArgs=Engine.RetrySpotifyArgs(one,"input.spotdl","s","e","a",2);
             if(retryArgs[1]!="input.spotdl" || retryArgs[retryArgs.IndexOf("--threads")+1]!="1" ||
                retryArgs[retryArgs.IndexOf("--audio")+1]!="youtube")
