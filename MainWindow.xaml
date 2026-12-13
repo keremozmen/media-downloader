@@ -1,0 +1,160 @@
+<Window x:Class="Boxy.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Boxy Media Downloader" Width="1160" Height="830" MinWidth="800" MinHeight="620"
+ WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable, Segoe UI" FontSize="14">
+ <Window.Resources>
+  <Style x:Key="Card" TargetType="Border">
+   <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}"/>
+   <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="12"/>
+   <Setter Property="Padding" Value="20"/><Setter Property="Margin" Value="0,0,0,12"/>
+  </Style>
+  <Style x:Key="Muted" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
+   <Setter Property="FontSize" Value="12"/><Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style x:Key="Heading" TargetType="TextBlock">
+   <Setter Property="FontSize" Value="19"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Margin" Value="0,0,0,10"/>
+  </Style>
+  <Style x:Key="FieldLabel" TargetType="TextBlock">
+   <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,12,0,6"/>
+  </Style>
+ </Window.Resources>
+ <Grid Margin="28,22,28,20">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Grid Margin="0,0,0,20">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+    <Border Width="50" Height="50" Background="#E85B24" CornerRadius="12" Margin="0,0,13,0">
+     <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="24" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <StackPanel>
+     <TextBlock Text="Boxy Media Downloader" FontWeight="SemiBold" FontSize="27"/>
+     <TextBlock Text="MEDYA İNDİRME MERKEZİ  ·  v0.2" Style="{StaticResource Muted}"/>
+    </StackPanel>
+   </StackPanel>
+   <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+    <TextBlock Text="Tema" VerticalAlignment="Center" Margin="0,0,8,0"/>
+    <ComboBox x:Name="ThemePicker" Width="108" SelectionChanged="ThemeChanged" AutomationProperties.Name="Tema">
+     <ComboBoxItem Content="Sistem" IsSelected="True"/><ComboBoxItem Content="Açık"/><ComboBoxItem Content="Koyu"/>
+    </ComboBox>
+   </StackPanel>
+  </Grid>
+  <Grid Grid.Row="1">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="1.02*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="1.3*"/></Grid.ColumnDefinitions>
+   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel>
+     <TextBlock Text="Yeni indirme" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
+     <Border Style="{StaticResource Card}">
+      <StackPanel>
+       <TextBlock Text="01   Bağlantılar" Style="{StaticResource Heading}"/>
+       <TextBlock Text="Spotify, YouTube veya desteklenen diğer siteler. Her satıra bir bağlantı ekle." Style="{StaticResource Muted}" Margin="0,0,0,10"/>
+       <TextBox x:Name="Links" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MinHeight="105" MaxHeight="180" AutomationProperties.Name="Medya bağlantıları"/>
+       <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+        <Button Content="Panodan yapıştır" Click="PasteLinks" Padding="14,7"/>
+        <Button Content="Temizle" Click="ClearLinks" Margin="8,0,0,0" Padding="14,7"/>
+       </StackPanel>
+      </StackPanel>
+     </Border>
+     <Border Style="{StaticResource Card}">
+      <StackPanel>
+       <TextBlock Text="02   Çıktı ayarları" Style="{StaticResource Heading}"/>
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <StackPanel>
+         <TextBlock Text="Medya türü" Style="{StaticResource FieldLabel}"/>
+         <ComboBox x:Name="MediaKind" SelectionChanged="KindChanged" AutomationProperties.Name="Medya türü"><ComboBoxItem Content="Ses"/><ComboBoxItem Content="Video"/></ComboBox>
+        </StackPanel>
+        <StackPanel Grid.Column="2">
+         <TextBlock Text="Dosya formatı" Style="{StaticResource FieldLabel}"/>
+         <ComboBox x:Name="FormatPicker" SelectionChanged="FormatChanged" AutomationProperties.Name="Dosya formatı"/>
+        </StackPanel>
+       </Grid>
+       <TextBlock x:Name="QualityLabel" Text="Ses kalitesi" Style="{StaticResource FieldLabel}"/>
+       <ComboBox x:Name="QualityPicker" AutomationProperties.Name="Kalite"/>
+       <CheckBox x:Name="Playlist" Content="YouTube oynatma listesini dahil et" Margin="0,15,0,10"/>
+       <TextBlock x:Name="QualityHint" Text="Çıkış formatı kaynak kalitesini artırmaz." Style="{StaticResource Muted}"/>
+      </StackPanel>
+     </Border>
+     <Border Style="{StaticResource Card}">
+      <StackPanel>
+       <TextBlock Text="03   Kayıt konumu" Style="{StaticResource Heading}"/>
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBox x:Name="Folder" AutomationProperties.Name="Kayıt klasörü" VerticalContentAlignment="Center"/>
+        <Button Grid.Column="1" Content="Gözat" Margin="8,0,0,0" Padding="14,7" Click="BrowseFolder"/>
+       </Grid>
+       <Button x:Name="AddButton" Content="＋  Kuyruğa ekle" Margin="0,16,0,0" Padding="14,11"
+        HorizontalContentAlignment="Center" Background="#E85B24" Foreground="White" FontWeight="SemiBold" Click="AddJobs"/>
+      </StackPanel>
+     </Border>
+    </StackPanel>
+   </ScrollViewer>
+   <Grid Grid.Column="2">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="140"/></Grid.RowDefinitions>
+    <Grid Margin="0,0,0,12">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <TextBlock Text="İndirme kuyruğu" FontSize="24" FontWeight="SemiBold"/>
+     <TextBlock x:Name="QueueCount" Text="0 öğe" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource Muted}"/>
+    </Grid>
+    <Border Grid.Row="1" Style="{StaticResource Card}" Padding="12">
+     <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <ListBox x:Name="QueueList" BorderThickness="0" Background="Transparent" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="İndirme kuyruğu">
+       <ListBox.ItemTemplate>
+        <DataTemplate>
+         <Grid Margin="5,8">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <StackPanel>
+           <TextBlock Text="{Binding Source}" FontSize="14" FontWeight="SemiBold"/>
+           <TextBlock Text="{Binding Url}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Url}" Style="{StaticResource Muted}" Margin="0,3,8,0"/>
+           <TextBlock Text="{Binding Details}" Style="{StaticResource Muted}" Margin="0,5,0,0"/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Width="100">
+           <TextBlock Text="{Binding Status}" HorizontalAlignment="Right" FontSize="12"/>
+           <ProgressBar Value="{Binding Progress}" Maximum="100" Height="4" Margin="0,7,0,0" IsIndeterminate="{Binding Indeterminate}"/>
+          </StackPanel>
+         </Grid>
+        </DataTemplate>
+       </ListBox.ItemTemplate>
+      </ListBox>
+      <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+       <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="35" HorizontalAlignment="Center" Opacity=".65"/>
+       <TextBlock Text="Kuyruk henüz boş" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,4"/>
+       <TextBlock Text="Bağlantıları ekle ve indirmeye başla." Style="{StaticResource Muted}"/>
+      </StackPanel>
+      <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0">
+       <Button x:Name="RemoveButton" Content="Seçileni kaldır" Click="RemoveSelected" Padding="12,6"/>
+       <Button x:Name="ClearButton" Content="Tamamlananları temizle" Click="ClearDone" Margin="8,0,0,0" Padding="12,6"/>
+      </StackPanel>
+     </Grid>
+    </Border>
+    <Grid Grid.Row="2" Margin="0,0,0,12">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <Button x:Name="StartButton" Content="▶  İndirmeyi başlat" Padding="14,12" FontWeight="SemiBold" Background="#E85B24" Foreground="White" Click="StartDownloads"/>
+     <Button x:Name="StopButton" Grid.Column="1" Content="■  Durdur" Margin="8,0,0,0" Padding="16,12" IsEnabled="False" Click="StopDownloads"/>
+    </Grid>
+    <Border Grid.Row="3" Style="{StaticResource Card}" Padding="12" Margin="0">
+     <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <DockPanel Margin="0,0,0,7"><Button Content="Temizle" DockPanel.Dock="Right" Click="ClearLog" Padding="8,2"/><TextBlock Text="İşlem günlüğü" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
+      <TextBox Grid.Row="1" x:Name="Log" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="11" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="İşlem günlüğü"/>
+     </Grid>
+    </Border>
+   </Grid>
+  </Grid>
+  <Grid Grid.Row="2" Margin="0,16,0,0">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+    <Ellipse Width="8" Height="8" Fill="#38A169" Margin="0,0,8,0"/>
+    <TextBlock x:Name="StatusText" Text="Hazır" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+   </StackPanel>
+   <StackPanel Grid.Column="1" Orientation="Horizontal">
+    <Button Content="Klasörü aç" Click="OpenFolder" Padding="12,6"/>
+    <Button x:Name="UpdateButton" Content="Motorları güncelle" Click="UpdateEngines" Margin="8,0,0,0" Padding="12,6"/>
+   </StackPanel>
+  </Grid>
+ </Grid>
+</Window>
