@@ -24,7 +24,7 @@ internal static class Engine
     }
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/0.7.0");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/0.8.0");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
     internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV" or "AVI" or "MPG";
@@ -35,6 +35,8 @@ internal static class Engine
         if (IsSpotify(job.Url) && IsVideo(job.Format)) throw new ArgumentException("Spotify bağlantısı yalnızca ses formatlarını destekler.");
         if (string.IsNullOrWhiteSpace(job.Folder)) throw new ArgumentException("Kayıt klasörünü seç.");
         job.Video?.Validate(job.Format,job.Quality);
+        if(job.ManualSource!=null && (!IsSpotifyTrack(job.Url)||!IsYoutubeVideo(job.ManualSource)))
+            throw new ArgumentException("Manuel eşleştirme için tek Spotify parçası ve geçerli YouTube video bağlantısı gerekir.");
     }
     internal static (string Exe, List<string> Args) Command(Job job)
     {
@@ -273,9 +275,10 @@ internal static class Engine
     internal static List<string> FastSpotifyArgs(Job job,string save,string errors,string archive)
     {
         var (_,args)=Command(job);
+        if(job.ManualSource!=null)args[1]=job.ManualSource+"|"+job.Url;
         args[args.IndexOf("--output")+1]="[{track-id}] {artists} - {title}.{output-ext}";
         args.AddRange(new[]{"--threads",SpotifyWorkers.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            "--log-level","INFO","--log-format",SafeSpotLogFormat,"--save-file",save,
+            "--audio","youtube-music","youtube","--log-level","INFO","--log-format",SafeSpotLogFormat,"--save-file",save,
             "--save-errors",errors,"--archive",archive,"--lyrics"});
         return args;
     }
@@ -300,6 +303,120 @@ internal static class Engine
         if(Uri.TryCreate(value,UriKind.Absolute,out var u) && u.Host.Equals("open.spotify.com",StringComparison.OrdinalIgnoreCase))
             value=u.AbsolutePath.TrimEnd('/').Split('/').Last();
         return System.Text.RegularExpressions.Regex.IsMatch(value,@"^[A-Za-z0-9]{22}$")?value:null;
+    }
+    internal static bool IsSpotifyTrack(string url) =>
+        Uri.TryCreate(url,UriKind.Absolute,out var u) && u.Scheme=="https" &&
+        u.Host.Equals("open.spotify.com",StringComparison.OrdinalIgnoreCase) &&
+        u.AbsolutePath.StartsWith("/track/",StringComparison.Ordinal) && SpotifyId(url)!=null;
+    internal static bool IsYoutubeVideo(string url)
+    {
+        if(!Uri.TryCreate(url,UriKind.Absolute,out var u)||u.Scheme!="https"||u.UserInfo.Length!=0||url.Contains('|'))return false;
+        if(u.Host.Equals("youtu.be",StringComparison.OrdinalIgnoreCase))
+            return System.Text.RegularExpressions.Regex.IsMatch(u.AbsolutePath,@"^/[A-Za-z0-9_-]{11}/?$");
+        if(u.Host is not ("youtube.com" or "www.youtube.com" or "music.youtube.com" or "m.youtube.com"))return false;
+        return u.AbsolutePath=="/watch" && System.Text.RegularExpressions.Regex.IsMatch(u.Query,@"(?:\?|&)v=[A-Za-z0-9_-]{11}(?:&|$)")
+            || System.Text.RegularExpressions.Regex.IsMatch(u.AbsolutePath,@"^/shorts/[A-Za-z0-9_-]{11}/?$");
+    }
+    private static string? ExtractYoutubeUrl(string reason)
+    {
+        var m=System.Text.RegularExpressions.Regex.Match(reason,@"https://(?:music\.|www\.)?youtube\.com/watch\?v=[A-Za-z0-9_-]{11}|https://youtu\.be/[A-Za-z0-9_-]{11}");
+        return m.Success && IsYoutubeVideo(m.Value)?m.Value:null;
+    }
+    private sealed record RetryTrack(string Id,string Title,string Url,JsonElement Track,string Reason);
+    internal static List<string> RetrySpotifyArgs(Job job,string input,string save,string errors,string archive,int round)
+    {
+        var args=FastSpotifyArgs(job,save,errors,archive);
+        args[1]=input;
+        args[args.IndexOf("--threads")+1]=round==1?"2":"1";
+        int audio=args.IndexOf("--audio");
+        // First retry uses the previous source if known; second searches afresh with YouTube first.
+        if(round>=2){args[audio+1]="youtube";args[audio+2]="youtube-music";}
+        args.InsertRange(args.IndexOf("--lyrics"),new[]{"--yt-dlp-args","--retries 2 --fragment-retries 2 --socket-timeout 20"});
+        return args;
+    }
+    internal static string RetryMetadata(JsonElement track,string? source)
+    {
+        var node=System.Text.Json.Nodes.JsonNode.Parse(track.GetRawText())!.AsObject();
+        node["download_url"]=source==null?null:System.Text.Json.Nodes.JsonValue.Create(source);
+        return node.ToJsonString();
+    }
+    private static async Task<bool> ProbeAudioAsync(string path,Action<string> log,CancellationToken token)
+    {
+        try
+        {
+            if(!File.Exists(path)||new FileInfo(path).Length==0)return false;
+            bool audio=false;
+            await RunProcessAsync(Path.Combine(Tools,"ffprobe.exe"),new[]{"-v","error","-select_streams","a:0","-show_entries","stream=codec_type","-of","default=noprint_wrappers=1:nokey=1",path},
+                Path.GetDirectoryName(path)!,line=>{if(line.Trim()=="audio")audio=true;},token,TimeSpan.FromSeconds(20));
+            return audio;
+        }
+        catch(OperationCanceledException){throw;}
+        catch(Exception ex){log("Ses doğrulama: "+ex.Message);return false;}
+    }
+    private static async Task RetrySpotifyFailuresAsync(Job job,string temp,Dictionary<string,RetryTrack> pending,
+        HashSet<string> recovered,Dictionary<string,string> reasons,int total,int alreadyVerified,Action<string> log,CancellationToken token)
+    {
+        for(int round=1;round<=2 && pending.Count>0;round++)
+        {
+            token.ThrowIfCancellationRequested();
+            int delay=round==1?3:10;
+            log($"Spotify: {pending.Count} eksik parça; yeniden deneme {round}/2 ({(round==1?2:1)} paralel).");
+            log("BOXY_SP_RETRY "+JsonSerializer.Serialize(new {round,total,verified=alreadyVerified+recovered.Count,remaining=pending.Count,current=$"{delay} sn sonra tekrar denenecek"}));
+            await Task.Delay(TimeSpan.FromSeconds(delay),token);
+            string stage=Path.Combine(temp,"retry-"+round);
+            Directory.CreateDirectory(stage);
+            string input=Path.Combine(stage,"input.spotdl"),save=Path.Combine(stage,"results.spotdl"),
+                errors=Path.Combine(stage,"errors.txt"),archive=Path.Combine(stage,"archive.txt");
+            var candidates=pending.Values.ToArray();
+            var payload=candidates.Select(t=>RetryMetadata(t.Track,job.ManualSource??(round==1?ExtractYoutubeUrl(t.Reason):null)));
+            await File.WriteAllTextAsync(input,"["+string.Join(",",payload)+"]",token);
+            string? lastError=null;
+            try
+            {
+                var args=RetrySpotifyArgs(job,input,save,errors,archive,round);
+                await RunProcessAsync(Path.Combine(Tools,"spotdl.exe"),args,stage,line=>{
+                    string clean=DecodeSpotLog(line);
+                    if(ErrorReason(clean) is string err)lastError=err;
+                    if(clean.StartsWith("Downloaded ",StringComparison.Ordinal) || clean.Contains(": Downloading",StringComparison.OrdinalIgnoreCase))
+                        log("BOXY_SP_RETRY "+JsonSerializer.Serialize(new {round,total,verified=alreadyVerified+recovered.Count,remaining=candidates.Length,current=clean}));
+                    log($"[Tekrar {round}] "+clean);
+                },token,TimeSpan.FromMinutes(5),idleTimeout:true);
+            }
+            catch(OperationCanceledException){throw;}
+            catch(Exception ex){lastError=ex.Message;log("Tekrar deneme motoru: "+ex.Message);}
+            var ids=new HashSet<string>(StringComparer.Ordinal);
+            if(File.Exists(archive))
+                foreach(var line in await File.ReadAllLinesAsync(archive,token))
+                    if(SpotifyId(line.Trim()) is string id)ids.Add(id);
+            var errLines=File.Exists(errors)?await File.ReadAllLinesAsync(errors,token):Array.Empty<string>();
+            string ext="."+job.Format.ToLowerInvariant();
+            foreach(var item in candidates)
+            {
+                token.ThrowIfCancellationRequested();
+                string[] matches=Directory.EnumerateFiles(stage).Where(p=>Path.GetFileName(p).StartsWith("["+item.Id+"] ",StringComparison.Ordinal)
+                    && Path.GetExtension(p).Equals(ext,StringComparison.OrdinalIgnoreCase)).ToArray();
+                if(ids.Contains(item.Id) && matches.Length==1 && await ProbeAudioAsync(matches[0],log,token))
+                {
+                    string dest=Path.Combine(job.Folder,Path.GetFileName(matches[0]));
+                    // Keep any prior file intact; only promote a verified newly downloaded file.
+                    if(File.Exists(dest))
+                    {
+                        string stem=Path.GetFileNameWithoutExtension(dest);int n=2;
+                        do{dest=Path.Combine(job.Folder,$"{stem} ({n++}){ext}");}while(File.Exists(dest));
+                    }
+                    File.Move(matches[0],dest);
+                    recovered.Add(item.Id);pending.Remove(item.Id);
+                    log("YENİDEN DENEME BAŞARILI: "+item.Title+" · "+dest);
+                    log("BOXY_SP_RETRY "+JsonSerializer.Serialize(new {round,total,verified=alreadyVerified+recovered.Count,remaining=pending.Count,current=item.Title}));
+                }
+                else
+                {
+                    string reason=errLines.FirstOrDefault(l=>SpotifyId(ExtractTrackUrl(l))==item.Id)
+                        ??lastError??"Başarılı arşiv kaydı veya doğrulanabilir dosya yok.";
+                    reasons[item.Id]+=$" | Deneme {round+1}: {reason}";
+                }
+            }
+        }
     }
     private static async Task RunSpotifyAsync(Job job,Action<string> log,CancellationToken token)
     {
@@ -417,6 +534,29 @@ internal static class Engine
                 }
                 verified[id]=ok;
             });
+            // Retry only unresolved IDs, never the full playlist. Retain the original report until final verification.
+            var retry=new Dictionary<string,RetryTrack>(StringComparer.Ordinal);
+            var retryReasons=new Dictionary<string,string>(StringComparer.Ordinal);
+            var recovered=new HashSet<string>(StringComparer.Ordinal);
+            int alreadyVerified=0;
+            foreach(var track in tracks)
+            {
+                if(track.ValueKind!=JsonValueKind.Object)continue;
+                string? id=SpotifyId(QueueProgress.Str(track,"song_id"))??SpotifyId(QueueProgress.Str(track,"url"));
+                if(id==null)continue;
+                string? error=errorLines.FirstOrDefault(l=>SpotifyId(ExtractTrackUrl(l))==id);
+                if(error==null && verified.TryGetValue(id,out bool ok) && ok){alreadyVerified++;continue;}
+                string reason=error??"İlk denemede dosya doğrulanamadı.";
+                if(retry.TryAdd(id,new RetryTrack(id,TrackName(track),QueueProgress.Str(track,"url")??"https://open.spotify.com/track/"+id,track,reason)))
+                    retryReasons[id]=reason;
+            }
+            if(!token.IsCancellationRequested && retry.Count>0)
+            {
+                try{await RetrySpotifyFailuresAsync(job,temp,retry,recovered,retryReasons,total,alreadyVerified,log,token);}
+                catch(OperationCanceledException){processError=new OperationCanceledException(token);}
+                catch(Exception ex){log("Otomatik tekrar işlemi: "+ex.Message);}
+            }
+            Emit(log,"LIST",new {title,total});
             for(int i=0;i<tracks.Length;i++)
             {
                 var track=tracks[i];
@@ -425,11 +565,12 @@ internal static class Engine
                 string? id=track.ValueKind==JsonValueKind.Object?SpotifyId(QueueProgress.Str(track,"song_id"))??SpotifyId(url):null;
                 Emit(log,"ITEM",new {title=name,index=i+1});
                 var error=errorLines.FirstOrDefault(l=>id!=null && SpotifyId(ExtractTrackUrl(l))==id);
-                if(error==null && id!=null && verified.TryGetValue(id,out bool ok) && ok)Emit(log,"DONE",new {});
+                if(id!=null && (recovered.Contains(id) || (error==null && verified.TryGetValue(id,out bool ok) && ok)))Emit(log,"DONE",new {});
                 else
                 {
                     string reason=error??(id==null?"Spotify parça kimliğini bildirmedi.":!successIds.Contains(id)?
                         "SpotDL başarılı indirme kaydı oluşturmadı.":"Dosya bulunamadı, birden fazla eşleşme var veya ses akışı doğrulanamadı.");
+                    if(id!=null && retryReasons.TryGetValue(id,out var history))reason=history;
                     Emit(log,"FAIL",new {title=name,url,reason});
                     log("İNDİRİLEMEDİ: "+name+" | "+reason);
                 }
@@ -437,7 +578,7 @@ internal static class Engine
             for(int i=tracks.Length;i<total;i++)
                 Emit(log,"FAIL",new {title=$"Spotify tarafından bildirilmeyen parça #{i+1}",url=job.Url,reason="Kaynak parça kimliğini sonuç listesine eklemedi."});
             token.ThrowIfCancellationRequested();
-            if(processError!=null)throw new IOException(processError.Message,processError);
+            if(processError!=null && tracks.Length==0)throw new IOException(processError.Message,processError);
         }
         finally { try { Directory.Delete(temp,true); } catch {} }
     }

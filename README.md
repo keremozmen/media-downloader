@@ -1,4 +1,4 @@
-# Media Downloader · v0.7.0
+# Media Downloader · v0.8.0
 
 Windows 10/11 x64 için yerel, Türkçe medya indirme arayüzü. .NET 10 WPF'nin Microsoft Fluent teması, Windows sistem teması, açık/koyu seçenekleri, kart tabanlı düzen ve canlı indirme kuyruğu kullanılır.
 
@@ -43,3 +43,6 @@ spotDL logları Python logging ASCII dönüşümüyle (%%(message)a) Rich'e gön
 
 ## v0.7.0 — Spotify hızlı mod
 Önceki save + tek parça başına yeni süreç mimarisi kaldırıldı. Bir playlist için tek spotDL download işlemi ve 6 paralel işçi kullanılır. Şarkı sözü araması kapalı; metadata ve kapak korunur. Üst bildirim ve kuyruk, motorun bildirdiği geçici başarı sayısı ile en son aktif parça adını gösterir (paralel işlemede sıra numarası değildir). Sonuçlar .spotdl JSON, başarılı kimlik arşivi, hata dosyası ve FFprobe ile doğrulanır. Yeni dosya adları Spotify kimliğiyle başlar; aynı kimlikli mevcut dosya spotDL tarafından atlanabilir, eski kimliksiz dosyalar tekrar indirilebilir. 5 dakika motor çıktısı gelmezse zaman aşımı uygulanır. İptalde mevcut çıktı dosyaları korunur; spotDL sonuç manifestini yazmadıysa tüm eksik parça adları bilinemez. Canlı hız/erişilebilirlik kaynak servisler, ağ ve donanıma bağlıdır.
+
+## v0.8.0 — Adaptif yeniden deneme
+İlk Spotify indirmesi 6 paralel işçiyle yapılır. Yalnızca doğrulanamayan parça kimlikleri 3 saniye bekleme sonrası 2 işçiyle, sonra 10 saniye bekleme sonrası tek işçiyle tekrar denenir. Son denemede eski kaynak bağlantısı temizlenerek YouTube araması önceliklendirilir; manuel kaynak seçilmişse o korunur. Sonuç arşivi ve FFprobe doğrulaması başarılı olmadıkça parça tamamlandı sayılmaz. Hata raporunda deneme nedenleri birleştirilir. Hatalar penceresindeki yeniden deneme düğmesi yalnızca tanımlanmış eksik bağlantıları hedefler; manuel kaynak seçeneği Spotify parçasına tek YouTube videosu bağlar. Orijinal başarılı dosyalar üzerine yazılmaz. Ulaşılamayan veya izin verilmeyen kaynaklar için başarı garantisi yoktur. Önceki oturum hata kayıtları kalıcı değildir; eski sürümden kalan dosyalar hedef klasöründe tutulmalıdır.

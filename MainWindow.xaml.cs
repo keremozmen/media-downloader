@@ -146,6 +146,44 @@ public partial class MainWindow : Window
         if (sender is FrameworkElement { DataContext: Job job }) ShowFailureReport(new[] {job});
     }
     private void ShowAllFailures(object sender, RoutedEventArgs e) => ShowFailureReport(jobs);
+    private sealed record RetryTarget(Job Parent,FailureEntry Failure)
+    {
+        public override string ToString()=>Failure.Title;
+    }
+    private readonly System.Collections.Generic.Dictionary<Job,RetryTarget> retryOrigins=new();
+    private void QueueFailedRetries(RetryTarget[] targets,string? manualSource=null)
+    {
+        if(active!=null)return;
+        var queued=new System.Collections.Generic.List<Job>();
+        foreach(var t in targets)
+        {
+            if(!t.Parent.FailureEntries.Contains(t.Failure))continue;
+            bool spotify=Engine.IsSpotify(t.Parent.Url);
+            if(spotify && !Engine.IsSpotifyTrack(t.Failure.Url))continue;
+            if(!spotify && (!Uri.TryCreate(t.Failure.Url,UriKind.Absolute,out var u)||u.Scheme is not ("http" or "https")))continue;
+            var job=new Job(t.Failure.Url,t.Parent.Format,t.Parent.Quality,t.Parent.Folder,false,t.Parent.Video,manualSource);
+            Engine.Validate(job);
+            job.CollectionTitle=t.Failure.Title;
+            retryOrigins[job]=t;
+            jobs.Add(job);queued.Add(job);
+        }
+        RefreshQueue();
+        if(queued.Count>0)_=RunDownloadsAsync(queued.ToArray());
+        else MessageBox.Show(this,"Yeniden denenebilecek tekil parça bağlantısı bulunamadı.","Tekrar deneme");
+    }
+    private string? AskManualSource(Window owner,RetryTarget target)
+    {
+        var dialog=new Window {Owner=owner,Title="Manuel kaynak eşleştir",Width=600,Height=280,MinWidth=440,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        var panel=new StackPanel {Margin=new Thickness(20)};
+        panel.Children.Add(new TextBlock{Text=target.Failure.Title,FontWeight=FontWeights.SemiBold,FontSize=18,TextWrapping=TextWrapping.Wrap});
+        panel.Children.Add(new TextBlock{Text="Doğru YouTube veya YouTube Music videosunu seçip bağlantısını yapıştır. Spotify etiketleri korunur; yalnızca indirme hakkın olan kaynağı kullan.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,12,0,8)});
+        var input=new TextBox{Text="",Margin=new Thickness(0,0,0,12)};
+        panel.Children.Add(input);
+        var ok=new Button{Content="Eşleştir ve indir",HorizontalAlignment=HorizontalAlignment.Right,Padding=new Thickness(12,8,12,8)};
+        ok.Click+=(_,_)=>{if(!Engine.IsYoutubeVideo(input.Text.Trim())){MessageBox.Show(dialog,"Geçerli tek bir HTTPS YouTube video bağlantısı gir.");return;}dialog.DialogResult=true;};
+        panel.Children.Add(ok);dialog.Content=panel;
+        return dialog.ShowDialog()==true?input.Text.Trim():null;
+    }
     private void ShowFailureReport(System.Collections.Generic.IEnumerable<Job> source)
     {
         var affected = source.Where(j=>j.HasFailures).ToArray();
@@ -161,7 +199,23 @@ public partial class MainWindow : Window
         grid.Children.Add(heading);
         var box = new TextBox { Text=report, IsReadOnly=true, TextWrapping=TextWrapping.Wrap, VerticalScrollBarVisibility=ScrollBarVisibility.Auto, AcceptsReturn=true };
         Grid.SetRow(box,1); grid.Children.Add(box);
-        var buttons = new StackPanel { Orientation=Orientation.Horizontal, HorizontalAlignment=HorizontalAlignment.Right, Margin=new Thickness(0,12,0,0) };
+        var controls=new StackPanel {Margin=new Thickness(0,12,0,0)};
+        var targets=affected.SelectMany(j=>j.FailureEntries.Select(f=>new RetryTarget(j,f)))
+            .Where(t=>Engine.IsSpotify(t.Parent.Url)?Engine.IsSpotifyTrack(t.Failure.Url):
+                Uri.TryCreate(t.Failure.Url,UriKind.Absolute,out var u)&&u.Scheme is ("http" or "https")).ToArray();
+        var spotifyTargets=targets.Where(t=>Engine.IsSpotifyTrack(t.Failure.Url)).ToArray();
+        RetryTarget[]? requested=null;
+        string? manualSource=null;
+        var retryRow=new WrapPanel {Margin=new Thickness(0,0,0,8)};
+        var retryButton=new Button {Content="İndirilemeyenleri yeniden dene",Padding=new Thickness(10,6,10,6),IsEnabled=active==null&&targets.Length>0};
+        retryButton.Click+=(_,_)=>{requested=targets;window.Close();};
+        var matchPicker=new ComboBox{ItemsSource=spotifyTargets,Width=240,Margin=new Thickness(8,0,0,0),IsEnabled=active==null&&spotifyTargets.Length>0};
+        if(spotifyTargets.Length>0)matchPicker.SelectedIndex=0;
+        var matchButton=new Button{Content="Manuel kaynak",Padding=new Thickness(10,6,10,6),Margin=new Thickness(8,0,0,0),IsEnabled=active==null&&spotifyTargets.Length>0};
+        matchButton.Click+=(_,_)=>{if(matchPicker.SelectedItem is RetryTarget target && AskManualSource(window,target) is string link){requested=new[]{target};manualSource=link;window.Close();}};
+        retryRow.Children.Add(retryButton);retryRow.Children.Add(matchPicker);retryRow.Children.Add(matchButton);
+        controls.Children.Add(retryRow);
+        var buttons = new StackPanel { Orientation=Orientation.Horizontal, HorizontalAlignment=HorizontalAlignment.Right };
         var copy = new Button { Content="Listeyi kopyala", Padding=new Thickness(12,6,12,6) };
         copy.Click += (_,_)=>{ try { Clipboard.SetText(report); copy.Content="Kopyalandı"; } catch (Exception ex) { MessageBox.Show(window,ex.Message); } };
         var save = new Button { Content="TXT kaydet", Padding=new Thickness(12,6,12,6), Margin=new Thickness(8,0,0,0) };
@@ -169,7 +223,13 @@ public partial class MainWindow : Window
         var close = new Button { Content="Kapat", Padding=new Thickness(12,6,12,6), Margin=new Thickness(8,0,0,0) };
         close.Click += (_,_)=>window.Close();
         buttons.Children.Add(copy); buttons.Children.Add(save); buttons.Children.Add(close);
-        Grid.SetRow(buttons,2); grid.Children.Add(buttons); window.Content=grid; window.ShowDialog();
+        controls.Children.Add(buttons);
+        Grid.SetRow(controls,2); grid.Children.Add(controls); window.Content=grid; window.ShowDialog();
+        if(requested!=null)
+        {
+            try{QueueFailedRetries(requested,manualSource);}
+            catch(Exception ex){Report(ex.Message);}
+        }
     }
     private void BrowseFolder(object sender, RoutedEventArgs e)
     {
@@ -284,8 +344,25 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Spotify canlı paralel indirme sayacı doğrulanamadı.");
             if(!spotTracker.Accept("BOXY_BATCH_LIST {\"title\":\"Deneme\",\"total\":118}") || spotJob.LiveReported.HasValue)
                 throw new InvalidOperationException("Spotify doğrulama geçişi başarısız.");
+            var one=new Job("https://open.spotify.com/track/2nhl9Eyda6d2Snj0wWWsyy","MP3","En iyi",folder,false,null,"https://www.youtube.com/watch?v=cCxHj5ePYRQ");
+            if(!Engine.IsSpotifyTrack(one.Url)||!Engine.IsYoutubeVideo(one.ManualSource!) ||
+                Engine.FastSpotifyArgs(one,"s","e","a")[1]!=one.ManualSource+"|"+one.Url)
+                throw new InvalidOperationException("Manuel kaynak eşleştirme başarısız.");
+            var retryArgs=Engine.RetrySpotifyArgs(one,"input.spotdl","s","e","a",2);
+            if(retryArgs[1]!="input.spotdl" || retryArgs[retryArgs.IndexOf("--threads")+1]!="1" ||
+               retryArgs[retryArgs.IndexOf("--audio")+1]!="youtube")
+                throw new InvalidOperationException("Adaptif tekrar ayarları doğrulanamadı.");
+            using(var retryDoc=System.Text.Json.JsonDocument.Parse("{\"song_id\":\"2nhl9Eyda6d2Snj0wWWsyy\",\"download_url\":\"old\"}"))
+                if(!Engine.RetryMetadata(retryDoc.RootElement,null).Contains("\"download_url\":null"))
+                    throw new InvalidOperationException("Alternatif kaynak araması için URL temizlenmedi.");
+            if(!spotTracker.Accept("BOXY_SP_RETRY {\"round\":1,\"total\":118,\"verified\":98,\"remaining\":20,\"current\":\"Tekrar\"}") ||
+                spotJob.LiveReported!=98 || !ActivityDetail.Text.Contains("Tekrar 1/2"))
+                throw new InvalidOperationException("Tekrar ilerleme göstergesi doğrulanamadı.");
+            spotJob.AddFailure("Deneme",one.Url,"Hata");
+            if(!spotJob.ResolveFailure(spotJob.FailureEntries[0])||spotJob.HasFailures||spotJob.Completed!=1)
+                throw new InvalidOperationException("Hata kaydı çözümleme başarısız.");
             FinishActivity("Test tamamlandı","1/1",100);
-            App.WriteSmokeResult("PASS: queue, all TV presets, progress, activity bubble, icon, Spotify direct download args, emoji decoding and provisional progress.");
+            App.WriteSmokeResult("PASS: queue, TV presets, icon, live progress, adaptive Spotify retry, manual matching and error resolution.");
             Application.Current.Shutdown(0);
         }
         catch(Exception ex)
@@ -377,9 +454,18 @@ public partial class MainWindow : Window
     }
     private async void StartDownloads(object sender, RoutedEventArgs e)
     {
-        if (active != null) return;
-        var pending = jobs.Where(j => j.Status != "Tamamlandı").ToArray();
-        if (pending.Length == 0) return;
+        if(active!=null)return;
+        var pending=jobs.Where(j=>j.Status!="Tamamlandı" && !j.HasFailures).ToArray();
+        if(pending.Length==0)
+        {
+            ShowFailureReport(jobs);
+            return;
+        }
+        await RunDownloadsAsync(pending);
+    }
+    private async Task RunDownloadsAsync(Job[] pending)
+    {
+        if(active!=null || pending.Length==0)return;
         using var cts = new CancellationTokenSource(); active = cts; Busy(true);
         try
         {
@@ -414,7 +500,16 @@ public partial class MainWindow : Window
                     if (!job.HasFailures) job.AddFailure(job.CollectionTitle,job.Url,ex.Message);
                     job.Status = "Eksik / hata"; job.TransferText="İndirilemeyenler listesine bak."; AppendLog(ex.Message);
                 }
-                finally { job.LiveReported=null; job.Indeterminate = false; job.OverallUnknown = false; RefreshQueue(); }
+                finally
+                {
+                    if(retryOrigins.Remove(job,out var origin) && job.Status=="Tamamlandı" && origin.Parent.ResolveFailure(origin.Failure))
+                    {
+                        origin.Parent.TransferText="Yeniden denenen parça doğrulandı.";
+                        if(!origin.Parent.HasFailures && origin.Parent.Completed>=origin.Parent.Total)
+                            origin.Parent.Status="Tamamlandı";
+                    }
+                    job.LiveReported=null; job.Indeterminate = false; job.OverallUnknown = false; RefreshQueue();
+                }
             }
             StatusText.Text = pending.Any(j => j.HasFailures) ? "İşlem bitti · İndirilemeyen öğeler var" : "İndirmeler tamamlandı";
         }
@@ -454,6 +549,7 @@ public sealed class Job : INotifyPropertyChanged
     public bool Playlist { get; }
     public string Source => Engine.IsSpotify(Url) ? "Spotify · spotDL" : "Web · yt-dlp";
     public VideoSettings? Video { get; }
+    public string? ManualSource { get; }
     public string Details => $"{Source}  ·  {Format}  ·  {Quality}" + (Video==null?"":$"  ·  {Video.Codec}  ·  {Video.Fps} FPS  ·  {Video.AudioCodec}");
     private string status = "Bekliyor", collectionTitle = "Bağlantı", currentTitle = "—", transferText = "Bekliyor";
     private double progress;
@@ -471,6 +567,13 @@ public sealed class Job : INotifyPropertyChanged
         FailureEntries.Add(new FailureEntry(title,url,reason)); Failed++;
         Changed(nameof(HasFailures)); Changed(nameof(FailureButtonText)); Changed(nameof(FailureReport));
     }
+    public bool ResolveFailure(FailureEntry failure)
+    {
+        if(!FailureEntries.Remove(failure))return false;
+        Failed--; Completed++;
+        Changed(nameof(HasFailures)); Changed(nameof(FailureButtonText)); Changed(nameof(FailureReport));
+        return true;
+    }
     public string Status { get => status; set { status = value; Changed(nameof(Status)); } }
     public string CollectionTitle { get => collectionTitle; set { collectionTitle = value; Changed(nameof(CollectionTitle)); } }
     public string CurrentTitle { get => currentTitle; set { currentTitle = value; Changed(nameof(CurrentTitle)); } }
@@ -486,10 +589,10 @@ public sealed class Job : INotifyPropertyChanged
     public double OverallProgress => Total > 0 ? Math.Min(100, 100.0 * (LiveReported??Completed) / Total) : 0;
     public string OverallText => Total > 0 ? (LiveReported.HasValue?"≈ ":"")+$"%{OverallProgress:0}" : "—";
     public string CurrentPercent => Indeterminate ? "—" : (Estimated ? "≈ " : "") + $"%{Progress:0}";
-    public Job(string url, string format, string quality, string folder, bool playlist, VideoSettings? video=null)
+    public Job(string url, string format, string quality, string folder, bool playlist, VideoSettings? video=null,string? manualSource=null)
     {
         (Url, Format, Quality, Folder, Playlist) = (url, format, quality, folder, playlist);
-        Video=video;
+        Video=video; ManualSource=manualSource;
         CollectionTitle = Source;
     }
     public void ResetProgress()

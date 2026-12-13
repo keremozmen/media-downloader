@@ -76,6 +76,16 @@ internal sealed class QueueProgress
                     Item(data);
                     if (done.Add(current)) job.Completed++;
                     job.Progress=100; job.Indeterminate=false; job.TransferText="Dosya hazır"; break;
+                case "BOXY_SP_RETRY":
+                    int retryTotal=Number(data,"total"), retryVerified=Number(data,"verified");
+                    if(retryTotal>0)job.Total=retryTotal;
+                    job.LiveReported=retryVerified;
+                    job.CurrentTitle=Str(data,"current")??"Eksikler yeniden deneniyor";
+                    job.Status="Yeniden deneniyor";
+                    job.TransferText=$"Tekrar {Number(data,"round")}/2 · {Number(data,"remaining")} eksik";
+                    job.Indeterminate=job.Total<=0; job.Estimated=true;
+                    job.Progress=job.Total>0?100.0*retryVerified/job.Total:0;
+                    break;
                 case "BOXY_SP_FAST":
                     int fastTotal=Number(data,"total"), fastReported=Number(data,"reported");
                     if(fastTotal>0)job.Total=fastTotal;
