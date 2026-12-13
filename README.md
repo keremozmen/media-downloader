@@ -1,4 +1,4 @@
-# Media Downloader · v0.8.0
+# Media Downloader · v0.8.1
 
 Windows 10/11 x64 için yerel, Türkçe medya indirme arayüzü. .NET 10 WPF'nin Microsoft Fluent teması, Windows sistem teması, açık/koyu seçenekleri, kart tabanlı düzen ve canlı indirme kuyruğu kullanılır.
 
@@ -46,3 +46,6 @@ spotDL logları Python logging ASCII dönüşümüyle (%%(message)a) Rich'e gön
 
 ## v0.8.0 — Adaptif yeniden deneme
 İlk Spotify indirmesi 6 paralel işçiyle yapılır. Yalnızca doğrulanamayan parça kimlikleri 3 saniye bekleme sonrası 2 işçiyle, sonra 10 saniye bekleme sonrası tek işçiyle tekrar denenir. Son denemede eski kaynak bağlantısı temizlenerek YouTube araması önceliklendirilir; manuel kaynak seçilmişse o korunur. Sonuç arşivi ve FFprobe doğrulaması başarılı olmadıkça parça tamamlandı sayılmaz. Hata raporunda deneme nedenleri birleştirilir. Hatalar penceresindeki yeniden deneme düğmesi yalnızca tanımlanmış eksik bağlantıları hedefler; manuel kaynak seçeneği Spotify parçasına tek YouTube videosu bağlar. Orijinal başarılı dosyalar üzerine yazılmaz. Ulaşılamayan veya izin verilmeyen kaynaklar için başarı garantisi yoktur. Önceki oturum hata kayıtları kalıcı değildir; eski sürümden kalan dosyalar hedef klasöründe tutulmalıdır.
+
+## v0.8.1 — YouTube oturum doğrulaması
+Açık bot doğrulama hataları ayrı sınıflandırılır; aynı erişim reddini tekrar tekrar denemez. Birden fazla kaynakta doğrulama gerekiyorsa kalan denemeler durdurulur, başarısız parça bilgileri korunur. İsteğe bağlı yerel oturum dosyası seçimi yalnızca kullanıcının açık onayıyla yapılır; dosya kalıcı ayara yazılmaz, içeriği loglanmaz. spotDL'nin --cookie-file ve yt-dlp'nin --cookies seçenekleri kullanılır. Oturum dosyaları hassastır, paylaşılmamalıdır; üçüncü taraf otomasyon hesap erişimini etkileyebilir. Oturum dosyası başarı garantisi değildir. Yalnızca indirme hakkınız olan içeriklerde kullanın.

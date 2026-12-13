@@ -19,6 +19,30 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<Job> jobs = new();
     private CancellationTokenSource? active;
     private bool ready;
+    private string? selectedCookieFile;
+    private void SelectCookieFile(object sender,RoutedEventArgs e)
+    {
+        if(active!=null){MessageBox.Show(this,"Önce çalışan indirmeyi durdur.");return;}
+        if(MessageBox.Show(this,
+            "Oturum dosyası hesabına erişim sağlayabilen hassas bilgiler içerebilir. Yalnızca kendi hesabın için, indirme hakkın olan içeriklerde kullan. YouTube üçüncü taraf otomasyonu sınırlayabilir ve hesap erişimi etkilenebilir. Dosyayı paylaşma. Uygulama dosyayı başka yere kopyalamaz veya oturumlar arasında saklamaz. Devam edilsin mi?",
+            "Oturum güvenliği",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
+        var picker=new OpenFileDialog {Title="Yerel YouTube oturum dosyasını seç",Filter="Netscape cookie dosyası (*.txt)|*.txt|Tüm dosyalar (*.*)|*.*"};
+        if(picker.ShowDialog(this)!=true)return;
+        try
+        {
+            Engine.ValidateCookieFile(picker.FileName);
+            selectedCookieFile=picker.FileName;
+            CookieStatus.Text="Oturum dosyası seçildi (yalnızca bu oturum).";
+        }
+        catch(Exception ex){MessageBox.Show(this,ex.Message,"Oturum dosyası",MessageBoxButton.OK,MessageBoxImage.Warning);}
+    }
+    private void ClearCookieFile(object sender,RoutedEventArgs e)
+    {
+        if(active!=null){MessageBox.Show(this,"Önce çalışan indirmeyi durdur.");return;}
+        selectedCookieFile=null;
+        CookieStatus.Text="Oturum dosyası seçilmedi.";
+        foreach(var job in jobs)job.CookieFile=null;
+    }
     private Job? activityJob;
     private int activityPosition, activityTotal;
     private readonly System.Text.StringBuilder fullLog = new();
@@ -154,6 +178,12 @@ public partial class MainWindow : Window
     private void QueueFailedRetries(RetryTarget[] targets,string? manualSource=null)
     {
         if(active!=null)return;
+        if(targets.Any(t=>Engine.IsAuthenticationError(t.Failure.Reason)) && selectedCookieFile==null)
+        {
+            MessageBox.Show(this,"YouTube oturum doğrulaması istiyor. Tarayıcıda YouTube'a normal giriş yapıp doğrulama durumunu kontrol et; aynı başarısız istekleri topluca tekrar göndermek işe yaramayabilir. Erişim sorununu çözdükten sonra tekrar dene.",
+                "YouTube erişimi",MessageBoxButton.OK,MessageBoxImage.Warning);
+            return;
+        }
         var queued=new System.Collections.Generic.List<Job>();
         foreach(var t in targets)
         {
@@ -161,7 +191,8 @@ public partial class MainWindow : Window
             bool spotify=Engine.IsSpotify(t.Parent.Url);
             if(spotify && !Engine.IsSpotifyTrack(t.Failure.Url))continue;
             if(!spotify && (!Uri.TryCreate(t.Failure.Url,UriKind.Absolute,out var u)||u.Scheme is not ("http" or "https")))continue;
-            var job=new Job(t.Failure.Url,t.Parent.Format,t.Parent.Quality,t.Parent.Folder,false,t.Parent.Video,manualSource);
+            var job=new Job(t.Failure.Url,t.Parent.Format,t.Parent.Quality,t.Parent.Folder,false,t.Parent.Video,manualSource)
+                {CookieFile=spotify||Engine.IsYoutubeVideo(t.Failure.Url)?selectedCookieFile:null};
             Engine.Validate(job);
             job.CollectionTitle=t.Failure.Title;
             retryOrigins[job]=t;
@@ -195,7 +226,8 @@ public partial class MainWindow : Window
         grid.RowDefinitions.Add(new RowDefinition { Height=GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height=new GridLength(1,GridUnitType.Star) });
         grid.RowDefinitions.Add(new RowDefinition { Height=GridLength.Auto });
-        var heading = new TextBlock { Text=$"{affected.Sum(j=>j.FailureEntries.Count)} hata / doğrulanamayan öğe kaydı", FontSize=20, FontWeight=FontWeights.SemiBold, Margin=new Thickness(0,0,0,12), TextWrapping=TextWrapping.Wrap };
+        bool auth=affected.Any(j=>j.FailureEntries.Any(f=>Engine.IsAuthenticationError(f.Reason)));
+        var heading = new TextBlock { Text=$"{affected.Sum(j=>j.FailureEntries.Count)} hata / doğrulanamayan öğe kaydı"+(auth?" · YouTube oturum doğrulaması gerekiyor":""), FontSize=20, FontWeight=FontWeights.SemiBold, Margin=new Thickness(0,0,0,12), TextWrapping=TextWrapping.Wrap };
         grid.Children.Add(heading);
         var box = new TextBox { Text=report, IsReadOnly=true, TextWrapping=TextWrapping.Wrap, VerticalScrollBarVisibility=ScrollBarVisibility.Auto, AcceptsReturn=true };
         Grid.SetRow(box,1); grid.Children.Add(box);
@@ -262,7 +294,8 @@ public partial class MainWindow : Window
             var video = ReadVideoSettings(format);
             if (video==null && format is ("AVI" or "MPG")) throw new ArgumentException("AVI / MPG için FFmpeg yeniden kodlama açık olmalı.");
             video?.Validate(format,quality);
-            var batch = urls.Select(url => new Job(url, format, quality, path, Playlist.IsChecked == true, video)).ToArray();
+            var batch = urls.Select(url => new Job(url, format, quality, path, Playlist.IsChecked == true, video)
+                {CookieFile=Engine.IsSpotify(url)||Engine.IsYoutubeVideo(url)?selectedCookieFile:null}).ToArray();
             foreach (var job in batch) Engine.Validate(job);
             Directory.CreateDirectory(path);
             foreach (var job in batch) jobs.Add(job);
@@ -344,6 +377,9 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Spotify canlı paralel indirme sayacı doğrulanamadı.");
             if(!spotTracker.Accept("BOXY_BATCH_LIST {\"title\":\"Deneme\",\"total\":118}") || spotJob.LiveReported.HasValue)
                 throw new InvalidOperationException("Spotify doğrulama geçişi başarısız.");
+            if(!Engine.IsAuthenticationError("ERROR: Sign in to confirm you’re not a bot") ||
+                Engine.IsAuthenticationError("LookupError: No results found"))
+                throw new InvalidOperationException("YouTube erişim hatası sınıflandırması başarısız.");
             var one=new Job("https://open.spotify.com/track/2nhl9Eyda6d2Snj0wWWsyy","MP3","En iyi",folder,false,null,"https://www.youtube.com/watch?v=cCxHj5ePYRQ");
             if(!Engine.IsSpotifyTrack(one.Url)||!Engine.IsYoutubeVideo(one.ManualSource!) ||
                 Engine.FastSpotifyArgs(one,"s","e","a")[1]!=one.ManualSource+"|"+one.Url)
@@ -477,6 +513,7 @@ public partial class MainWindow : Window
             {
                 cts.Token.ThrowIfCancellationRequested();
                 var job=pending[position];
+                if(Engine.IsSpotify(job.Url)||Engine.IsYoutubeVideo(job.Url))job.CookieFile=selectedCookieFile;
                 job.ResetProgress(); job.Status = "Bilgiler alınıyor";
                 SetActivity(job,position+1,pending.Length);
                 StatusText.Text = job.Source + " · İndiriliyor";
@@ -509,6 +546,12 @@ public partial class MainWindow : Window
                             origin.Parent.Status="Tamamlandı";
                     }
                     job.LiveReported=null; job.Indeterminate = false; job.OverallUnknown = false; RefreshQueue();
+                }
+                if(job.FailureEntries.Any(f=>Engine.IsAuthenticationError(f.Reason)) &&
+                    pending.Skip(position+1).Any(j=>Engine.IsSpotify(j.Url)||Engine.IsYoutubeVideo(j.Url)))
+                {
+                    AppendLog("YouTube doğrulama istedi; kalan kuyruk öğeleri beklemede bırakıldı. Erişim doğrulandıktan sonra devam et.");
+                    break;
                 }
             }
             StatusText.Text = pending.Any(j => j.HasFailures) ? "İşlem bitti · İndirilemeyen öğeler var" : "İndirmeler tamamlandı";
@@ -550,6 +593,7 @@ public sealed class Job : INotifyPropertyChanged
     public string Source => Engine.IsSpotify(Url) ? "Spotify · spotDL" : "Web · yt-dlp";
     public VideoSettings? Video { get; }
     public string? ManualSource { get; }
+    internal string? CookieFile { get; set; }
     public string Details => $"{Source}  ·  {Format}  ·  {Quality}" + (Video==null?"":$"  ·  {Video.Codec}  ·  {Video.Fps} FPS  ·  {Video.AudioCodec}");
     private string status = "Bekliyor", collectionTitle = "Bağlantı", currentTitle = "—", transferText = "Bekliyor";
     private double progress;

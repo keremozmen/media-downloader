@@ -24,7 +24,7 @@ internal static class Engine
     }
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/0.8.0");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/0.8.1");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
     internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV" or "AVI" or "MPG";
@@ -35,6 +35,7 @@ internal static class Engine
         if (IsSpotify(job.Url) && IsVideo(job.Format)) throw new ArgumentException("Spotify bağlantısı yalnızca ses formatlarını destekler.");
         if (string.IsNullOrWhiteSpace(job.Folder)) throw new ArgumentException("Kayıt klasörünü seç.");
         job.Video?.Validate(job.Format,job.Quality);
+        if(job.CookieFile!=null)ValidateCookieFile(job.CookieFile);
         if(job.ManualSource!=null && (!IsSpotifyTrack(job.Url)||!IsYoutubeVideo(job.ManualSource)))
             throw new ArgumentException("Manuel eşleştirme için tek Spotify parçası ve geçerli YouTube video bağlantısı gerekir.");
     }
@@ -64,6 +65,7 @@ internal static class Engine
             a.AddRange(new[] {"-f","bestaudio/best","-x","--audio-format",f});
             if (f is not ("wav" or "flac")) a.AddRange(new[] {"--audio-quality", q == "En iyi" ? "0" : q.Replace(" kbps","K")});
         }
+        if(job.CookieFile!=null && IsYoutubeVideo(job.Url)){a.Add("--cookies");a.Add(job.CookieFile);}
         a.Add("--"); a.Add(job.Url);
         return (Path.Combine(Tools,"yt-dlp.exe"),a);
     }
@@ -189,7 +191,7 @@ internal static class Engine
             if(!Uri.TryCreate(item.Url,UriKind.Absolute,out var uri) || uri.Scheme is not ("http" or "https"))
                 throw new IOException("Kaynak bu öğenin geçerli bağlantısını bildirmedi.");
             if (job.Video!=null) { await RunEncodedVideoAsync(job,item.Url,log,token); return; }
-            var single=new Job(item.Url,job.Format,job.Quality,job.Folder,false);
+            var single=new Job(item.Url,job.Format,job.Quality,job.Folder,false){CookieFile=job.CookieFile};
             await DownloadWebFileAsync(single,log,token,false);
         });
     }
@@ -228,7 +230,7 @@ internal static class Engine
         Directory.CreateDirectory(stage);
         try
         {
-            string input=await DownloadWebFileAsync(new Job(url,"MKV",job.Quality,stage,false),log,token,true);
+            string input=await DownloadWebFileAsync(new Job(url,"MKV",job.Quality,stage,false){CookieFile=job.CookieFile},log,token,true);
             string ext="."+job.Format.ToLowerInvariant();
             string output=Path.Combine(stage,"encoded"+ext);
             string ffprobe=Path.Combine(Tools,"ffprobe.exe");
@@ -280,6 +282,7 @@ internal static class Engine
         args.AddRange(new[]{"--threads",SpotifyWorkers.ToString(System.Globalization.CultureInfo.InvariantCulture),
             "--audio","youtube-music","youtube","--log-level","INFO","--log-format",SafeSpotLogFormat,"--save-file",save,
             "--save-errors",errors,"--archive",archive,"--lyrics"});
+        if(job.CookieFile!=null){args.Add("--cookie-file");args.Add(job.CookieFile);}
         return args;
     }
     internal static string DecodeSpotLog(string line)
@@ -308,6 +311,27 @@ internal static class Engine
         Uri.TryCreate(url,UriKind.Absolute,out var u) && u.Scheme=="https" &&
         u.Host.Equals("open.spotify.com",StringComparison.OrdinalIgnoreCase) &&
         u.AbsolutePath.StartsWith("/track/",StringComparison.Ordinal) && SpotifyId(url)!=null;
+    internal static bool IsAuthenticationError(string? reason)
+    {
+        if(string.IsNullOrEmpty(reason))return false;
+        string normalized=reason.Replace('’','\'');
+        return normalized.Contains("sign in to confirm",StringComparison.OrdinalIgnoreCase) &&
+            normalized.Contains("bot",StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("YouTube oturum doğrulaması",StringComparison.OrdinalIgnoreCase);
+    }
+    internal static void ValidateCookieFile(string path)
+    {
+        if(!File.Exists(path))throw new ArgumentException("Oturum dosyası bulunamadı.");
+        try
+        {
+            using var reader=new StreamReader(path);
+            string? header=reader.ReadLine();
+            if(header is not ("# Netscape HTTP Cookie File" or "# HTTP Cookie File"))
+                throw new ArgumentException("Netscape biçiminde geçerli bir oturum dosyası seç.");
+        }
+        catch(IOException){throw new ArgumentException("Oturum dosyası okunamadı.");}
+        catch(UnauthorizedAccessException){throw new ArgumentException("Oturum dosyası okunamadı.");}
+    }
     internal static bool IsYoutubeVideo(string url)
     {
         if(!Uri.TryCreate(url,UriKind.Absolute,out var u)||u.Scheme!="https"||u.UserInfo.Length!=0||url.Contains('|'))return false;
@@ -367,7 +391,8 @@ internal static class Engine
             Directory.CreateDirectory(stage);
             string input=Path.Combine(stage,"input.spotdl"),save=Path.Combine(stage,"results.spotdl"),
                 errors=Path.Combine(stage,"errors.txt"),archive=Path.Combine(stage,"archive.txt");
-            var candidates=pending.Values.ToArray();
+            var candidates=pending.Values.Where(t=>!IsAuthenticationError(reasons[t.Id])).ToArray();
+            if(candidates.Length==0){log("YouTube oturum doğrulaması istiyor; aynı istekler tekrar gönderilmeyecek.");break;}
             var payload=candidates.Select(t=>RetryMetadata(t.Track,job.ManualSource??(round==1?ExtractYoutubeUrl(t.Reason):null)));
             await File.WriteAllTextAsync(input,"["+string.Join(",",payload)+"]",token);
             string? lastError=null;
@@ -415,6 +440,15 @@ internal static class Engine
                         ??lastError??"Başarılı arşiv kaydı veya doğrulanabilir dosya yok.";
                     reasons[item.Id]+=$" | Deneme {round+1}: {reason}";
                 }
+            }
+            // A widespread explicit access challenge is not a transient connection failure.
+            if(ids.Count==0 && candidates.Count(t=>IsAuthenticationError(reasons[t.Id]))>=2)
+            {
+                foreach(var item in pending.Values)
+                    if(!IsAuthenticationError(reasons[item.Id]))
+                        reasons[item.Id]+=" | YouTube oturum doğrulaması: toplu erişim sorunu nedeniyle ek denemeler durduruldu.";
+                log("YouTube oturum doğrulaması istiyor; kalan tekrarlar durduruldu.");
+                break;
             }
         }
     }
