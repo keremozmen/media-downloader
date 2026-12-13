@@ -72,6 +72,8 @@ internal static class Engine
         info.Environment["PATH"] = Tools + ";" + info.Environment["PATH"];
         info.Environment["PYTHONUTF8"] = "1";
         info.Environment["PYTHONIOENCODING"] = "utf-8";
+        info.Environment["COLUMNS"] = "500";
+        info.Environment["NO_COLOR"] = "1";
         foreach (string arg in args) info.ArgumentList.Add(arg);
         using var process = new Process { StartInfo=info };
         process.OutputDataReceived += (_,e) => { if(e.Data != null) log(e.Data); };
@@ -80,7 +82,7 @@ internal static class Engine
         process.BeginOutputReadLine(); process.BeginErrorReadLine();
         using var registration = token.Register(() => { try { if (!process.HasExited) process.Kill(true); } catch { } });
         await process.WaitForExitAsync();
-        process.WaitForExit();
+        await Task.Run(process.WaitForExit);
         token.ThrowIfCancellationRequested();
         if (process.ExitCode != 0) throw new IOException($"Motor hata kodu: {process.ExitCode}");
     }
@@ -115,7 +117,7 @@ internal static class Engine
                 try
                 {
                     await RunProcessAsync(exe,args,job.Folder,line=>{
-                        if (line.Contains("Downloaded \\"",StringComparison.OrdinalIgnoreCase) || line.Contains("(file already exists)",StringComparison.OrdinalIgnoreCase)) confirmed=true;
+                        if (line.Contains("Downloaded ",StringComparison.OrdinalIgnoreCase) || line.Contains("(file already exists)",StringComparison.OrdinalIgnoreCase)) confirmed=true;
                         log(line);
                     },token);
                     if (!confirmed) throw new IOException("spotDL tamamlanmış dosyayı doğrulamadı.");
