@@ -81,6 +81,11 @@ internal sealed class QueueProgress
                     batchTitle=Str(data,"title")??"Bilinmeyen öğe";
                     job.CurrentTitle=$"{Number(data,"index")}/{job.Total} · {batchTitle}";
                     job.Status="İndiriliyor"; job.Progress=0; job.Estimated=spotify; job.Indeterminate=!spotify; job.TransferText="Öğe hazırlanıyor…"; break;
+                case "BOXY_ENCODE":
+                    job.Status="Kodlanıyor"; job.Estimated=false;
+                    job.Indeterminate=!double.TryParse(Str(data,"percent"),NumberStyles.Float,CultureInfo.InvariantCulture,out double encoding);
+                    if(!job.Indeterminate) job.Progress=encoding;
+                    job.TransferText="FFmpeg · Video yeniden kodlanıyor"; break;
                 case "BOXY_BATCH_DONE":
                     job.Completed++; job.Estimated=false; job.Progress=100; job.Indeterminate=false; job.TransferText="Dosya doğrulandı"; break;
                 case "BOXY_BATCH_FAIL":

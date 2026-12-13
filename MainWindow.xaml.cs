@@ -29,6 +29,7 @@ public partial class MainWindow : Window
         Folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         try { if (File.Exists(SettingsPath)) Folder.Text = File.ReadAllText(SettingsPath); } catch { }
         ready = true;
+        InitVideoControls();
         MediaKind.SelectedIndex = 0;
         RefreshQueue();
         Closing += (_, e) => {
@@ -43,7 +44,7 @@ public partial class MainWindow : Window
     private void KindChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!ready) return;
-        FormatPicker.ItemsSource = MediaKind.SelectedIndex == 1 ? new[] { "MP4", "MKV", "WEBM", "MOV" } : new[] { "MP3", "M4A", "OPUS", "FLAC", "WAV" };
+        FormatPicker.ItemsSource = MediaKind.SelectedIndex == 1 ? new[] { "MP4", "MKV", "WEBM", "MOV", "AVI", "MPG" } : new[] { "MP3", "M4A", "OPUS", "FLAC", "WAV" };
         FormatPicker.SelectedIndex = 0;
     }
     private void FormatChanged(object sender, SelectionChangedEventArgs e)
@@ -51,14 +52,79 @@ public partial class MainWindow : Window
         if (!ready || FormatPicker.SelectedItem is not string format) return;
         bool video = Engine.IsVideo(format);
         bool lossless = format is "FLAC" or "WAV";
+        VideoPanel.Visibility = video ? Visibility.Visible : Visibility.Collapsed;
+        if (video) SetVideoFormat(format);
         FormatLabel.Text = video ? "Video formatı" : "Ses formatı";
         QualityLabel.Text = video ? "Maks. çözünürlük" : "Ses kalitesi";
-        QualityPicker.ItemsSource = video ? new[] {"En iyi", "4320p", "2160p", "1440p", "1080p", "720p", "480p", "360p", "240p", "144p"} :
+        QualityPicker.ItemsSource = video ? new[] {"En iyi", "4320p", "2160p", "1440p", "1080p", "720p", "576p", "480p", "360p", "240p", "144p"} :
             lossless ? new[] {"En iyi"} : new[] {"En iyi", "320 kbps", "256 kbps", "192 kbps", "128 kbps"};
         QualityPicker.SelectedIndex = 0;
-        QualityHint.Text = video ? "Çözünürlük üst sınırdır; kaynakta olmayan çözünürlük oluşturulmaz." :
+        QualityHint.Text = video ? "Çözünürlük üst sınırdır. Yeniden kodlama seçiliyse FPS ve codec kesin çıktı hedefidir; işlem daha uzun sürebilir." :
             "Spotify, eşleşen YouTube sesini kullanır. WAV / FLAC dönüşümü kaynak kalitesini artırmaz.";
     }
+    private static string Pick(ComboBox box) => box.SelectedItem as string ?? "";
+    private static void Choices(ComboBox box, string[] items, string? selected = null)
+    {
+        box.ItemsSource = items;
+        box.SelectedItem = selected != null && items.Contains(selected) ? selected : items[0];
+    }
+    private void InitVideoControls()
+    {
+        Choices(VideoFps,new[]{"Kaynak","23.976","24","25","29.97","30","50","59.94","60"});
+        Choices(VideoBitrate,new[]{"Otomatik","500","800","1000","1500","2000","2500","3000","4000","5000","6000","8000","10000","15000","20000","40000"});
+        Choices(VideoProfile,new[]{"Otomatik","Baseline","Main","High"});
+        Choices(VideoLevel,new[]{"Otomatik","3.0","3.1","3.2","4.0","4.1","4.2","5.0","5.1","5.2"});
+        Choices(VideoSampleRate,new[]{"Otomatik","32000","44100","48000"});
+        Choices(VideoChannels,new[]{"Stereo (2)","Mono (1)","Kaynak"});
+        Choices(VideoPreset,new[]{"Özel / elle ayarla","Eski TV · MP4 720p / 30 FPS","Eski TV · MP4 720p / 25 FPS","TV · MP4 1080p / 30 FPS","Çok eski TV · AVI / Xvid 480p","Eski TV · MPEG-2 576p / 25 FPS"});
+    }
+    private void SetVideoFormat(string format)
+    {
+        Choices(VideoCodec,VideoSettings.VideoCodecs(format));
+        Choices(VideoAudioCodec,VideoSettings.AudioCodecs(format));
+        if (format=="MPG") VideoFps.SelectedItem="25";
+    }
+    private void VideoCodecChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!ready || VideoProfile==null || VideoLevel==null || VideoPixel==null) return;
+        string codec=Pick(VideoCodec);
+        bool h264=codec=="H.264 / AVC";
+        VideoProfile.IsEnabled=VideoLevel.IsEnabled=h264;
+        if(!h264) { VideoProfile.SelectedIndex=0; VideoLevel.SelectedIndex=0; }
+        Choices(VideoPixel,codec is "H.265 / HEVC" or "VP9" or "AV1" ? new[]{"8-bit 4:2:0","10-bit 4:2:0"} : new[]{"8-bit 4:2:0"});
+    }
+    private void VideoAudioChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if(!ready || VideoAudioBitrate==null) return;
+        bool lossless=Pick(VideoAudioCodec) is "PCM" or "FLAC";
+        Choices(VideoAudioBitrate,lossless?new[]{"Otomatik"}:new[]{"128","96","160","192","224","256","320","384"});
+        VideoAudioBitrate.IsEnabled=!lossless;
+    }
+    private void VideoPresetChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if(!ready || VideoPreset.SelectedIndex<=0) return;
+        int p=VideoPreset.SelectedIndex;
+        EncodeVideo.IsChecked=true;
+        FormatPicker.SelectedItem=p==4?"AVI":p==5?"MPG":"MP4";
+        QualityPicker.SelectedItem=p==3?"1080p":p==4?"480p":p==5?"576p":"720p";
+        VideoCodec.SelectedItem=p==4?"MPEG-4 / Xvid":p==5?"MPEG-2":"H.264 / AVC";
+        VideoFps.SelectedItem=p is 2 or 4 or 5?"25":"30";
+        VideoBitrate.SelectedItem=p==3?"5000":p==4?"1500":p==5?"4000":"2500";
+        VideoProfile.SelectedItem=p is 1 or 2?"Baseline":p==3?"Main":"Otomatik";
+        VideoLevel.SelectedItem=p is 1 or 2?"3.1":p==3?"4.0":"Otomatik";
+        VideoPixel.SelectedItem="8-bit 4:2:0";
+        VideoAudioCodec.SelectedItem=p==4?"MP3":p==5?"MP2":"AAC-LC";
+        VideoAudioBitrate.SelectedItem=p==5?"192":"128";
+        VideoSampleRate.SelectedItem=p==4?"44100":"48000";
+        VideoChannels.SelectedItem="Stereo (2)";
+        // Presets are applied once; edits below remain fully independent.
+        StatusText.Text="TV profili uygulandı; istersen değerleri değiştirebilirsin.";
+    }
+    private VideoSettings? ReadVideoSettings(string format) =>
+        Engine.IsVideo(format) && EncodeVideo.IsChecked==true
+            ? new VideoSettings(Pick(VideoCodec),Pick(VideoFps),Pick(VideoBitrate),Pick(VideoProfile),Pick(VideoLevel),
+              Pick(VideoPixel),Pick(VideoAudioCodec),Pick(VideoAudioBitrate),Pick(VideoSampleRate),Pick(VideoChannels))
+            : null;
     private void PasteLinks(object sender, RoutedEventArgs e)
     {
         try { if (Clipboard.ContainsText()) { Links.AppendText((string.IsNullOrWhiteSpace(Links.Text) ? "" : Environment.NewLine) + Clipboard.GetText()); Links.ScrollToEnd(); } }
@@ -126,7 +192,10 @@ public partial class MainWindow : Window
             var urls = Links.Text.Split(new[] {'\r','\n'}, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToArray();
             if (urls.Length == 0) throw new ArgumentException("En az bir bağlantı gir.");
             string format = (string)FormatPicker.SelectedItem, quality = (string)QualityPicker.SelectedItem;
-            var batch = urls.Select(url => new Job(url, format, quality, path, Playlist.IsChecked == true)).ToArray();
+            var video = ReadVideoSettings(format);
+            if (video==null && format is ("AVI" or "MPG")) throw new ArgumentException("AVI / MPG için FFmpeg yeniden kodlama açık olmalı.");
+            video?.Validate(format,quality);
+            var batch = urls.Select(url => new Job(url, format, quality, path, Playlist.IsChecked == true, video)).ToArray();
             foreach (var job in batch) Engine.Validate(job);
             Directory.CreateDirectory(path);
             foreach (var job in batch) jobs.Add(job);
@@ -239,7 +308,8 @@ public sealed class Job : INotifyPropertyChanged
     public string Folder { get; }
     public bool Playlist { get; }
     public string Source => Engine.IsSpotify(Url) ? "Spotify · spotDL" : "Web · yt-dlp";
-    public string Details => $"{Source}  ·  {Format}  ·  {Quality}";
+    public VideoSettings? Video { get; }
+    public string Details => $"{Source}  ·  {Format}  ·  {Quality}" + (Video==null?"":$"  ·  {Video.Codec}  ·  {Video.Fps} FPS  ·  {Video.AudioCodec}");
     private string status = "Bekliyor", collectionTitle = "Bağlantı", currentTitle = "—", transferText = "Bekliyor";
     private double progress;
     private bool indeterminate, overallUnknown, estimated;
@@ -268,9 +338,10 @@ public sealed class Job : INotifyPropertyChanged
     public double OverallProgress => Total > 0 ? Math.Min(100, 100.0 * Completed / Total) : 0;
     public string OverallText => Total > 0 ? $"%{OverallProgress:0}" : "—";
     public string CurrentPercent => Indeterminate ? "—" : (Estimated ? "≈ " : "") + $"%{Progress:0}";
-    public Job(string url, string format, string quality, string folder, bool playlist)
+    public Job(string url, string format, string quality, string folder, bool playlist, VideoSettings? video=null)
     {
         (Url, Format, Quality, Folder, Playlist) = (url, format, quality, folder, playlist);
+        Video=video;
         CollectionTitle = Source;
     }
     public void ResetProgress()

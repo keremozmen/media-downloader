@@ -17,16 +17,17 @@ internal static class Engine
     internal static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BoxyMediaDownloader");
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("BoxyMediaDownloader/0.4");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("BoxyMediaDownloader/0.5");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
-    internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV";
+    internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV" or "AVI" or "MPG";
     internal static void Validate(Job job)
     {
         if (!Uri.TryCreate(job.Url, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https") || string.IsNullOrEmpty(u.Host) || u.UserInfo.Length != 0)
             throw new ArgumentException("Geçerli HTTP(S) bağlantısı gir: " + job.Url);
         if (IsSpotify(job.Url) && IsVideo(job.Format)) throw new ArgumentException("Spotify bağlantısı yalnızca ses formatlarını destekler.");
         if (string.IsNullOrWhiteSpace(job.Folder)) throw new ArgumentException("Kayıt klasörünü seç.");
+        job.Video?.Validate(job.Format,job.Quality);
     }
     internal static (string Exe, List<string> Args) Command(Job job)
     {
@@ -168,12 +169,27 @@ internal static class Engine
         await BatchAsync(title,items,log,token,async item=>{
             if(!Uri.TryCreate(item.Url,UriKind.Absolute,out var uri) || uri.Scheme is not ("http" or "https"))
                 throw new IOException("Kaynak bu öğenin geçerli bağlantısını bildirmedi.");
+            if (job.Video!=null) { await RunEncodedVideoAsync(job,item.Url,log,token); return; }
             var single=new Job(item.Url,job.Format,job.Quality,job.Folder,false);
+            await DownloadWebFileAsync(single,log,token,false);
+        });
+    }
+    private static async Task<string> DownloadWebFileAsync(Job single,Action<string> log,CancellationToken token,bool intermediate)
+    {
+            string exe=Path.Combine(Tools,"yt-dlp.exe");
             var (_,args)=Command(single);
+            if(intermediate)
+            {
+                // Avoid a lossy intermediate encode; only merge source streams.
+                int recode=args.IndexOf("--recode-video");
+                if(recode>=0)args.RemoveRange(recode,2);
+                int selector=args.IndexOf("-f");
+                if(selector>=0 && single.Quality!="En iyi")args[selector+1]+="/bv*+ba/b";
+            }
             string? path=null, reason=null;
             try
             {
-                await RunProcessAsync(exe,args,job.Folder,line=>{
+                await RunProcessAsync(exe,args,single.Folder,line=>{
                     if(line.StartsWith("BOXY_FILE ",StringComparison.Ordinal))
                     { try { path=JsonSerializer.Deserialize<string>(line[10..]); } catch(JsonException){} return; }
                     reason=ErrorReason(line)??reason;
@@ -182,9 +198,58 @@ internal static class Engine
             }
             catch(OperationCanceledException){throw;}
             catch(Exception ex){throw new IOException(reason??ex.Message);}
-            if(path==null || !File.Exists(Path.GetFullPath(path,job.Folder)) || new FileInfo(Path.GetFullPath(path,job.Folder)).Length==0)
+            if(path==null || !File.Exists(Path.GetFullPath(path,single.Folder)) || new FileInfo(Path.GetFullPath(path,single.Folder)).Length==0)
                 throw new IOException(reason??"İndirme motoru tamamlanmış dosyayı doğrulamadı.");
-        });
+            return Path.GetFullPath(path,single.Folder);
+    }
+    private static async Task RunEncodedVideoAsync(Job job,string url,Action<string> log,CancellationToken token)
+    {
+        var settings=job.Video!;
+        string stage=Path.Combine(job.Folder,".boxy-video-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(stage);
+        try
+        {
+            string input=await DownloadWebFileAsync(new Job(url,"MKV",job.Quality,stage,false),log,token,true);
+            string ext="."+job.Format.ToLowerInvariant();
+            string output=Path.Combine(stage,"encoded"+ext);
+            string ffprobe=Path.Combine(Tools,"ffprobe.exe");
+            double duration=0;
+            await RunProcessAsync(ffprobe,new[]{"-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",input},stage,line=>{
+                if(double.TryParse(line,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double d)&&d>0)duration=d;
+            },token);
+            log("BOXY_ENCODE "+JsonSerializer.Serialize(new {percent=(double?)null}));
+            log("FFmpeg: "+settings.Codec+" / "+settings.Fps+" FPS / "+settings.AudioCodec);
+            var args=settings.BuildArgs(input,output,job.Format,job.Quality);
+            var recent=new Queue<string>();
+            try
+            {
+                await RunProcessAsync(Path.Combine(Tools,"ffmpeg.exe"),args,stage,line=>{
+                    if(line.StartsWith("out_time_us=",StringComparison.Ordinal) && duration>0 &&
+                        long.TryParse(line[12..],out long us))
+                        log("BOXY_ENCODE "+JsonSerializer.Serialize(new {percent=Math.Clamp(us/1000000d/duration*100,0,99)}));
+                    else if(!line.Contains('=') || line.Contains("error",StringComparison.OrdinalIgnoreCase))
+                    { lock(recent){ recent.Enqueue(line); if(recent.Count>8)recent.Dequeue(); } log(line); }
+                },token);
+            }
+            catch(OperationCanceledException){throw;}
+            catch(Exception ex){throw new IOException("Video kodlama başarısız: "+ex.Message+" "+string.Join(" | ",recent));}
+            if(!File.Exists(output)||new FileInfo(output).Length==0)throw new IOException("FFmpeg çıktı dosyası oluşturmadı.");
+            string? probeJson=null;
+            await RunProcessAsync(ffprobe,new[]{"-v","error","-show_streams","-of","json",output},stage,
+                line=>{probeJson+=line+"\n";},token);
+            using(var probe=JsonDocument.Parse(probeJson??"{}"))settings.Verify(probe.RootElement,job.Quality);
+            token.ThrowIfCancellationRequested();
+            string stem=Path.GetFileNameWithoutExtension(input);
+            string dest=Path.Combine(job.Folder,stem+ext);
+            if(File.Exists(dest))
+            {
+                int i=2;
+                do {dest=Path.Combine(job.Folder,$"{stem} ({i++}){ext}");}while(File.Exists(dest));
+            }
+            File.Move(output,dest);
+            log("Video doğrulandı: "+dest);
+        }
+        finally{try{Directory.Delete(stage,true);}catch{}}
     }
     private static async Task RunSpotifyAsync(Job job, Action<string> log, CancellationToken token)
     {

@@ -39,7 +39,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { 'v0.4.0' }
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { 'v0.5.0' }
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
             Write-Host 'Release already exists. Use the Actions artifact for this build, or push a new version tag.'
