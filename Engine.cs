@@ -24,7 +24,7 @@ internal static class Engine
     }
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/0.8.2");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/0.8.3");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
     internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV" or "AVI" or "MPG";
@@ -341,10 +341,14 @@ internal static class Engine
         return u.AbsolutePath=="/watch" && System.Text.RegularExpressions.Regex.IsMatch(u.Query,@"(?:\?|&)v=[A-Za-z0-9_-]{11}(?:&|$)")
             || System.Text.RegularExpressions.Regex.IsMatch(u.AbsolutePath,@"^/shorts/[A-Za-z0-9_-]{11}/?$");
     }
-    private static string? ExtractYoutubeUrl(string reason)
+    internal static string? ExtractYoutubeUrl(string reason)
     {
-        var m=System.Text.RegularExpressions.Regex.Match(reason,@"https://(?:music\.|www\.)?youtube\.com/watch\?v=[A-Za-z0-9_-]{11}|https://youtu\.be/[A-Za-z0-9_-]{11}");
-        return m.Success && IsYoutubeVideo(m.Value)?m.Value:null;
+        var m=System.Text.RegularExpressions.Regex.Match(reason,@"https://(?:music\.|www\.)?youtube\.com/watch\?v=[A-Za-z0-9_-]{11}(?![A-Za-z0-9_-])|https://youtu\.be/[A-Za-z0-9_-]{11}(?![A-Za-z0-9_-])");
+        if(m.Success && IsYoutubeVideo(m.Value))return m.Value;
+        // yt-dlp errors often report only the already matched video ID.
+        // Accept only an ID explicitly identified by the YouTube extractor.
+        var id=System.Text.RegularExpressions.Regex.Match(reason,@"\[youtube\]\s+([A-Za-z0-9_-]{11})\s*:",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return id.Success?"https://www.youtube.com/watch?v="+id.Groups[1].Value:null;
     }
     private sealed record RetryTrack(string Id,string Title,string Url,JsonElement Track,string Reason);
     internal static List<string> RetrySpotifyArgs(Job job,string input,string save,string errors,string archive,int round)
@@ -480,9 +484,9 @@ internal static class Engine
         {
             token.ThrowIfCancellationRequested();
             if(attempted.Contains(item.Id)||!CanUseIndependentSource(reasons[item.Id]))continue;
-            string? source=job.ManualSource??ExtractYoutubeUrl(item.Reason)??QueueProgress.Str(item.Track,"download_url")
-                ??ExtractYoutubeUrl(reasons[item.Id]);
-            if(source==null||!IsYoutubeVideo(source))continue;
+            string? source=new[]{job.ManualSource,ExtractYoutubeUrl(item.Reason),QueueProgress.Str(item.Track,"download_url"),
+                ExtractYoutubeUrl(reasons[item.Id])}.FirstOrDefault(s=>s!=null&&IsYoutubeVideo(s));
+            if(source==null){log("Bağımsız motor: doğrulanabilir eşleşme yok · "+item.Title);continue;}
             attempted.Add(item.Id);
             string stage=Path.Combine(temp,"direct-"+item.Id);
             Directory.CreateDirectory(stage);

@@ -388,6 +388,13 @@ public partial class MainWindow : Window
                 Engine.CanUseIndependentSource("YT-DLP download error: Sign in to confirm you’re not a bot") ||
                 Engine.CanUseIndependentSource("YT-DLP download error: HTTP Error 403"))
                 throw new InvalidOperationException("Bağımsız motor hata sınıflandırması yanlış.");
+            if(Engine.ExtractYoutubeUrl("AudioProviderError: ERROR: [youtube] x1B9nuO__fo: Requested format is not available")!="https://www.youtube.com/watch?v=x1B9nuO__fo" ||
+                Engine.ExtractYoutubeUrl("ERROR: [youtube] 1H2Eq8uv_M8: Requested format is not available")!="https://www.youtube.com/watch?v=1H2Eq8uv_M8" ||
+                Engine.ExtractYoutubeUrl("ERROR: [youtube] 8YRWadLLlXc: Requested format is not available")!="https://www.youtube.com/watch?v=8YRWadLLlXc" ||
+                Engine.ExtractYoutubeUrl("LookupError: No results found for song")!=null ||
+                Engine.ExtractYoutubeUrl("ERROR: [youtube] x1B9nuO__foo: invalid ID")!=null ||
+                Engine.ExtractYoutubeUrl("YT-DLP download error - https://music.youtube.com/watch?v=cCxHj5ePYRQ")!="https://music.youtube.com/watch?v=cCxHj5ePYRQ")
+                throw new InvalidOperationException("YouTube kaynak kimliği ayrıştırması başarısız.");
             var directArgs=Engine.IndependentAudioArgs(one,one.ManualSource!,folder);
             if(!directArgs.Contains("bestaudio/best") || !directArgs.Contains("--js-runtimes") ||
                 directArgs.Last()!=one.ManualSource || directArgs.Contains("--cookies"))

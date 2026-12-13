@@ -1,4 +1,4 @@
-# Media Downloader · v0.8.2
+# Media Downloader · v0.8.3
 
 Windows 10/11 x64 için yerel, Türkçe medya indirme arayüzü. .NET 10 WPF'nin Microsoft Fluent teması, Windows sistem teması, açık/koyu seçenekleri, kart tabanlı düzen ve canlı indirme kuyruğu kullanılır.
 
@@ -52,3 +52,6 @@ Açık bot doğrulama hataları ayrı sınıflandırılır; aynı erişim reddin
 
 ## v0.8.2 — Bağımsız ses motoru
 İlk hızlı spotDL işlemi korunur. Eşleşmiş kaynakta gömülü yt-dlp format/indirme hatası oluşursa, yalnızca başarısız kimlikler bağımsız yt-dlp.exe ile bir kez denenir; Deno ve FFmpeg açıkça belirtilir. Doğrulanmış dosyalar korunur. Spotify etiketleri FFmpeg ile ses yeniden kodlanmadan eklenir; MP3/M4A/FLAC kapak gömme desteklenir, başarısızsa kapaksız çıktı üretilir. WAV/OPUS yedek yolunda kapak gömülmez, yalnızca mevcut söz bilgisi aktarılır. Açık erişim reddinde tekrar yapılmaz. Çevrimdışı test argümanları doğrular, canlı kaynak erişimini garanti etmez. Yalnızca indirme hakkınız olan içeriklerde kullanın.
+
+## v0.8.3 — Kaynak kimliği ayrıştırması
+YouTube motorunun yalnızca [youtube] VIDEO_ID: biçiminde kaynak bildirdiği format hatalarında, eşleşmiş kimlik de bağımsız motor tarafından işlenebilir. Tam URL desteği korunur. Eşleşmesi olmayan şarkılarda kaynak uydurulmaz; manuel eşleştirme gerekir. Açık erişim reddi için mevcut durdurma kuralı değişmez. Çevrimdışı testler gerçek hata biçimlerini kapsar.
