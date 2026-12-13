@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Boxy;
+namespace MediaDownloader;
 
 // Structured yt-dlp events are JSON (including escaped titles); spotDL
 // provides stage logs rather than byte-level percentage in simple TUI.
@@ -37,6 +37,7 @@ internal sealed class QueueProgress
         string? playlist=Str(data,"playlist");
         job.CollectionTitle=playlist??title;
         int total=Number(data,"total"), index=Number(data,"index");
+        job.CurrentIndex=index>0?index:1;
         if (total>0) job.Total=total;
         else if (playlist==null) job.Total=1;
         job.CurrentTitle=(index>0 && job.Total>1 ? $"{index}/{job.Total} · " : "")+title;
@@ -79,7 +80,8 @@ internal sealed class QueueProgress
                     batch=true; job.CollectionTitle=Str(data,"title")??"Liste"; job.Total=Number(data,"total"); break;
                 case "BOXY_BATCH_ITEM":
                     batchTitle=Str(data,"title")??"Bilinmeyen öğe";
-                    job.CurrentTitle=$"{Number(data,"index")}/{job.Total} · {batchTitle}";
+                    job.CurrentIndex=Number(data,"index");
+                    job.CurrentTitle=$"{job.CurrentIndex}/{job.Total} · {batchTitle}";
                     job.Status="İndiriliyor"; job.Progress=0; job.Estimated=spotify; job.Indeterminate=!spotify; job.TransferText="Öğe hazırlanıyor…"; break;
                 case "BOXY_ENCODE":
                     job.Status="Kodlanıyor"; job.Estimated=false;

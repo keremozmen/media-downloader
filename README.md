@@ -1,4 +1,4 @@
-# Boxy Media Downloader · v0.5.0
+# Media Downloader · v0.6.0
 
 Windows 10/11 x64 için yerel, Türkçe medya indirme arayüzü. .NET 10 WPF'nin Microsoft Fluent teması, Windows sistem teması, açık/koyu seçenekleri, kart tabanlı düzen ve canlı indirme kuyruğu kullanılır.
 
@@ -16,7 +16,7 @@ Ses: MP3, M4A, OPUS, WAV, FLAC. Video: MP4, MKV, WEBM, MOV; 144p–4320p veya en
 
 .NET 10 SDK ile Windows x64:
 
-    dotnet publish BoxyMediaDownloader.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts
+    dotnet publish MediaDownloader.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts
 
 EXE dijital olarak imzalanmamıştır. İlk motor kurulumu internet ve disk alanı gerektirir. Kuyruk oturumluk ve seri çalışır. Kartlarda liste/medya başlığı, tamamlanan/toplam, toplam yüzde, aktif başlık, aktif yüzde ve yt-dlp için aktarılan boyut, hız, ETA gösterilir. Spotify listesi önce spotDL save ile çözülür, parçalar sırayla indirilir; spotDL simple-TUI aşamalarından hesaplanan aktif yüzde yaklaşık (≈) olarak etiketlenir. yt-dlp ayrı ses/video akışlarının yüzdesini ayrı ayrı raporlayabilir; liste yüzdesi yalnızca tamamlanan dosyaları sayar. Kaynak formatı ve platform erişilebilirliği indirme başarısını etkiler. Motorların dış lisansları geçerlidir; bu depoda yeniden dağıtılmazlar.
 
@@ -34,3 +34,6 @@ Video türünü seçince FFmpeg yeniden kodlama menüsü açılır. MP4, MKV, WE
 
 ## v0.5.1 — Kuyruk kararlılığı
 Kuyruk kartlarındaki görüntüleme bağlamaları tek yönlüdür. Geçersiz format/kalite seçimi uyarı verir. Beklenmeyen WPF hataları %LOCALAPPDATA%\BoxyMediaDownloader\crash.log konumuna yazılır; hata mesajı gösterilir. Windows CI, yayın öncesinde --queue-smoke-test ile ses, elle video, tüm TV profilleri ve yeniden kodlamasız videonun kuyruğa eklenmesini, kartların oluşturulmasını ve ilerleme yüzdelerini çevrimdışı test eder.
+
+## v0.6.0 — Yeni kimlik ve canlı bildirim
+Media Downloader adı, özel mavi indirme logosu ve çok çözünürlüklü Windows uygulama simgesi. Üstteki bildirim balonu aktif kuyruk sırasını, liste adını, aktif parça/video sırasını, başlığını ve ilerlemeyi gösterir. İşlem bitince sonuç özeti kalır. Mevcut yerel motorlar ve ayarlar korunur; önceki veri klasörü mevcutsa yeniden kullanılır. Yeni kurulumlarda %LOCALAPPDATA%\MediaDownloader kullanılır. Windows CI simgeyi ve canlı bildirimin değerlerini de çevrimdışı doğrular.

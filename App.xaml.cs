@@ -4,14 +4,12 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Threading;
 
-namespace Boxy;
+namespace MediaDownloader;
 
 public partial class App : Application
 {
     internal static bool IsSmokeTest { get; private set; }
-    private static readonly string DiagnosticPath=Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "BoxyMediaDownloader","crash.log");
+    private static readonly string DiagnosticPath=Path.Combine(Engine.Root,"crash.log");
     protected override void OnStartup(StartupEventArgs e)
     {
         IsSmokeTest=e.Args.Contains("--queue-smoke-test",StringComparer.Ordinal);
@@ -52,7 +50,7 @@ public partial class App : Application
         // An unexpected layout/dispatcher exception may leave UI state invalid.
         // Report it rather than silently disappearing or resuming corrupted state.
         try { MessageBox.Show("Beklenmeyen arayüz hatası oluştu. Hata ayrıntıları crash.log dosyasına kaydedilmeye çalışıldı.\n\n"+e.Exception.Message+"\n\n"+DiagnosticPath,
-            "Boxy Media Downloader",MessageBoxButton.OK,MessageBoxImage.Error); }
+            "Media Downloader",MessageBoxButton.OK,MessageBoxImage.Error); }
         finally { Shutdown(1); }
     }
 }

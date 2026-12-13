@@ -10,14 +10,21 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Boxy;
+namespace MediaDownloader;
 
 internal static class Engine
 {
-    internal static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BoxyMediaDownloader");
+    internal static readonly string Root = ResolveRoot();
+    private static string ResolveRoot()
+    {
+        string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string current=Path.Combine(local,"MediaDownloader");
+        string legacy=Path.Combine(local,"BoxyMediaDownloader");
+        return !Directory.Exists(current) && Directory.Exists(legacy) ? legacy : current;
+    }
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("BoxyMediaDownloader/0.5.1");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/0.6.0");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
     internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV" or "AVI" or "MPG";

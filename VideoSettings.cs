@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 
-namespace Boxy;
+namespace MediaDownloader;
 
 public sealed record VideoSettings(string Codec,string Fps,string Bitrate,string Profile,string Level,string Pixel,
     string AudioCodec,string AudioBitrate,string SampleRate,string Channels)

@@ -12,13 +12,15 @@ using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
 
-namespace Boxy;
+namespace MediaDownloader;
 
 public partial class MainWindow : Window
 {
     private readonly ObservableCollection<Job> jobs = new();
     private CancellationTokenSource? active;
     private bool ready;
+    private Job? activityJob;
+    private int activityPosition, activityTotal;
     private readonly System.Text.StringBuilder fullLog = new();
     private static readonly string SettingsPath = Path.Combine(Engine.Root, "folder.txt");
 
@@ -241,6 +243,16 @@ public partial class MainWindow : Window
                 UpdateLayout();
                 if(Math.Abs(bars[0].Value-25)>0.01 || Math.Abs(bars[1].Value-42)>0.01)
                     throw new InvalidOperationException("Kuyruk yüzdesi arayüze doğru aktarılmadı.");
+                job.CollectionTitle="Deneme playlisti";
+                job.CurrentIndex=2; job.CurrentTitle="2/4 · Deneme parçası";
+                job.Indeterminate=false;
+                SetActivity(job,2,3);
+                UpdateLayout();
+                if(ActivityBubble.Visibility!=Visibility.Visible || !ActivityHeading.Text.Contains("2/3") ||
+                   !ActivityDetail.Text.Contains("2/4") || !ActivityPercent.Text.Contains("42") ||
+                   Math.Abs(ActivityProgress.Value-42)>0.01 || Icon==null)
+                    throw new InvalidOperationException("Canlı bildirim veya uygulama ikonu doğrulanamadı.");
+                FinishActivity("Test tamamlandı","1/1",100);
                 jobs.Clear(); RefreshQueue(); UpdateLayout();
             }
             MediaKind.SelectedIndex=0; AddAndVerify();
@@ -254,7 +266,7 @@ public partial class MainWindow : Window
             VideoPreset.SelectedIndex=0;
             FormatPicker.SelectedItem="MP4"; EncodeVideo.IsChecked=false;
             AddAndVerify();
-            App.WriteSmokeResult("PASS: audio, manual video, all TV presets, non-encoded video, queue layout and progress.");
+            App.WriteSmokeResult("PASS: audio, manual video, all TV presets, non-encoded video, queue layout, progress, live activity bubble and window icon.");
             Application.Current.Shutdown(0);
         }
         catch(Exception ex)
@@ -305,6 +317,43 @@ public partial class MainWindow : Window
         fullLog.Append(entry); Log.AppendText(entry); Log.ScrollToEnd();
     }
     private void EngineLog(string line) => Dispatcher.InvokeAsync(() => AppendLog(line));
+    private void SetActivity(Job job,int position,int total)
+    {
+        if(activityJob!=null)activityJob.PropertyChanged-=ActivityChanged;
+        activityJob=job; activityPosition=position; activityTotal=total;
+        job.PropertyChanged+=ActivityChanged;
+        ActivityBubble.Visibility=Visibility.Visible;
+        RefreshActivity();
+    }
+    private void ActivityChanged(object? sender,PropertyChangedEventArgs e)
+    {
+        if(Dispatcher.CheckAccess()) RefreshActivity();
+        else Dispatcher.InvokeAsync(RefreshActivity);
+    }
+    private void RefreshActivity()
+    {
+        var job=activityJob;
+        if(job==null)return;
+        string ordinal=job.Total>0 && job.CurrentIndex>0 ? $"Parça / video {job.CurrentIndex}/{job.Total}" : "Liste bilgileri alınıyor";
+        ActivityHeading.Text=$"Kuyruk {activityPosition}/{activityTotal} · {job.CollectionTitle}";
+        ActivityHeading.ToolTip=ActivityHeading.Text;
+        ActivityDetail.Text=$"{ordinal} · {job.CurrentTitle} · {job.Status}";
+        ActivityDetail.ToolTip=ActivityDetail.Text;
+        ActivityPercent.Text=job.CurrentPercent;
+        ActivityProgress.IsIndeterminate=job.Indeterminate;
+        ActivityProgress.Value=job.Progress;
+    }
+    private void FinishActivity(string title,string detail,double progress)
+    {
+        if(activityJob!=null)activityJob.PropertyChanged-=ActivityChanged;
+        activityJob=null;
+        ActivityBubble.Visibility=Visibility.Visible;
+        ActivityHeading.Text=title; ActivityHeading.ToolTip=title;
+        ActivityDetail.Text=detail; ActivityDetail.ToolTip=detail;
+        ActivityProgress.IsIndeterminate=false;
+        ActivityProgress.Value=Math.Clamp(progress,0,100);
+        ActivityPercent.Text=$"%{ActivityProgress.Value:0}";
+    }
     private async void StartDownloads(object sender, RoutedEventArgs e)
     {
         if (active != null) return;
@@ -314,11 +363,15 @@ public partial class MainWindow : Window
         try
         {
             StatusText.Text = "Motorlar kontrol ediliyor…";
+            FinishActivity("İndirme hazırlanıyor",$"{pending.Length} kuyruk öğesi · Motorlar kontrol ediliyor",0);
+            ActivityProgress.IsIndeterminate=true; ActivityPercent.Text="—";
             await Engine.InstallAsync(false, EngineLog, cts.Token);
-            foreach (var job in pending)
+            for(int position=0;position<pending.Length;position++)
             {
                 cts.Token.ThrowIfCancellationRequested();
+                var job=pending[position];
                 job.ResetProgress(); job.Status = "Bilgiler alınıyor";
+                SetActivity(job,position+1,pending.Length);
                 StatusText.Text = job.Source + " · İndiriliyor";
                 try
                 {
@@ -348,6 +401,10 @@ public partial class MainWindow : Window
         catch (Exception ex) { Report(ex.Message); }
         finally {
             active = null; Busy(false);
+            int finished=pending.Count(j=>j.Status=="Tamamlandı");
+            int failures=pending.Sum(j=>j.Failed);
+            string endTitle=cts.IsCancellationRequested?"İndirme durduruldu":finished==pending.Length?"İndirmeler tamamlandı":"İndirme oturumu sona erdi";
+            FinishActivity(endTitle,$"{finished}/{pending.Length} kuyruk öğesi tamamlandı · {pending.Sum(j=>j.Completed)} dosya · {failures} hata",100d*finished/pending.Length);
             var affected=pending.Where(j=>j.HasFailures).ToArray();
             if (affected.Length>0) ShowFailureReport(affected);
         }
@@ -380,7 +437,8 @@ public sealed class Job : INotifyPropertyChanged
     private string status = "Bekliyor", collectionTitle = "Bağlantı", currentTitle = "—", transferText = "Bekliyor";
     private double progress;
     private bool indeterminate, overallUnknown, estimated;
-    private int total, completed, failed;
+    private int total, completed, failed, currentIndex;
+    public int CurrentIndex { get => currentIndex; set { currentIndex=Math.Max(0,value); Changed(nameof(CurrentIndex)); } }
     public ObservableCollection<FailureEntry> FailureEntries { get; } = new();
     public bool HasFailures => FailureEntries.Count>0;
     public string FailureButtonText => $"⚠ {FailureEntries.Count} kayıt · İndirilemeyenleri göster";
@@ -414,7 +472,7 @@ public sealed class Job : INotifyPropertyChanged
     public void ResetProgress()
     {
         FailureEntries.Clear(); Changed(nameof(HasFailures)); Changed(nameof(FailureButtonText)); Changed(nameof(FailureReport));
-        Total = Completed = Failed = 0; Progress = 0; Indeterminate = OverallUnknown = true; Estimated = false;
+        Total = Completed = Failed = CurrentIndex = 0; Progress = 0; Indeterminate = OverallUnknown = true; Estimated = false;
         CurrentTitle = "Bilgiler alınıyor…"; TransferText = "Bağlantı çözümleniyor";
     }
     private void UpdateCounts()
