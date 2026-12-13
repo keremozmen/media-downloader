@@ -1,4 +1,4 @@
-# Media Downloader · v0.8.3
+# Media Downloader · v0.8.4
 
 Windows 10/11 x64 için yerel, Türkçe medya indirme arayüzü. .NET 10 WPF'nin Microsoft Fluent teması, Windows sistem teması, açık/koyu seçenekleri, kart tabanlı düzen ve canlı indirme kuyruğu kullanılır.
 
@@ -55,3 +55,6 @@ Açık bot doğrulama hataları ayrı sınıflandırılır; aynı erişim reddin
 
 ## v0.8.3 — Kaynak kimliği ayrıştırması
 YouTube motorunun yalnızca [youtube] VIDEO_ID: biçiminde kaynak bildirdiği format hatalarında, eşleşmiş kimlik de bağımsız motor tarafından işlenebilir. Tam URL desteği korunur. Eşleşmesi olmayan şarkılarda kaynak uydurulmaz; manuel eşleştirme gerekir. Açık erişim reddi için mevcut durdurma kuralı değişmez. Çevrimdışı testler gerçek hata biçimlerini kapsar.
+
+## v0.8.4 — Yerel oturum ve temiz dosya adları
+İsteğe bağlı oturum dosyası bir kez seçilerek Windows DPAPI CurrentUser ile uygulama verisinde şifreli saklanır. Çalışma sırasında yerel geçici Netscape dosyası açılır, normal kapanışta silinir; beklenmeyen kesintide geçici dosya kalabilir. Kaldır düğmesi saklanan kopyayı siler. Kaynak dosya, gerçek oturum verisi ve şifreli kopya GitHub'a gönderilmez. Erişim reddinde mevcut durdurma kuralları değişmez. Spotify kimliği yalnızca çalışma dosyasının adında tutulur; doğrulanmış sesler Sanatçı - Şarkı biçiminde kaydedilir. Yerel kimlik indeksi sonraki işlemlerde mevcut dosyaları tanır. NTFS üzerinde geçici hardlink, diğer dosya sistemlerinde geçici kopya kullanılabilir. Kayıt konumundaki temizleme düğmesi eski kimlik öneklerini de siler; çakışmada numara eklenir, mevcut dosyanın üzerine yazılmaz. Çevrimdışı testler yeniden adlandırmayı ve mevcut dosya eşleşmesini kapsar.

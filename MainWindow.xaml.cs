@@ -19,29 +19,37 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<Job> jobs = new();
     private CancellationTokenSource? active;
     private bool ready;
-    private string? selectedCookieFile;
+    private bool hasStoredSession;
     private void SelectCookieFile(object sender,RoutedEventArgs e)
     {
         if(active!=null){MessageBox.Show(this,"Önce çalışan indirmeyi durdur.");return;}
         if(MessageBox.Show(this,
-            "Oturum dosyası hesabına erişim sağlayabilen hassas bilgiler içerebilir. Yalnızca kendi hesabın için, indirme hakkın olan içeriklerde kullan. YouTube üçüncü taraf otomasyonu sınırlayabilir ve hesap erişimi etkilenebilir. Dosyayı paylaşma. Uygulama dosyayı başka yere kopyalamaz veya oturumlar arasında saklamaz. Devam edilsin mi?",
+            "Oturum dosyası hesabına erişim sağlayabilen hassas bilgiler içerebilir. Yalnızca kendi hesabın için, indirme hakkın olan içeriklerde kullan. YouTube üçüncü taraf otomasyonu sınırlayabilir ve hesap erişimi etkilenebilir. Dosyayı paylaşma. Uygulama bir kopyayı bu Windows hesabına bağlı şifreli yerel depoda saklar. Yalnızca işlem sırasında geçici dosya açılır. Kaldır düğmesi saklanan kopyayı siler; Google oturumunu ayrıca sonlandırabilirsin. Devam edilsin mi?",
             "Oturum güvenliği",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
         var picker=new OpenFileDialog {Title="Yerel YouTube oturum dosyasını seç",Filter="Netscape cookie dosyası (*.txt)|*.txt|Tüm dosyalar (*.*)|*.*"};
         if(picker.ShowDialog(this)!=true)return;
         try
         {
-            Engine.ValidateCookieFile(picker.FileName);
-            selectedCookieFile=picker.FileName;
-            CookieStatus.Text="Oturum dosyası seçildi (yalnızca bu oturum).";
+            SessionVault.Import(picker.FileName);
+            RefreshCookieStatus();
         }
         catch(Exception ex){MessageBox.Show(this,ex.Message,"Oturum dosyası",MessageBoxButton.OK,MessageBoxImage.Warning);}
     }
     private void ClearCookieFile(object sender,RoutedEventArgs e)
     {
         if(active!=null){MessageBox.Show(this,"Önce çalışan indirmeyi durdur.");return;}
-        selectedCookieFile=null;
-        CookieStatus.Text="Oturum dosyası seçilmedi.";
-        foreach(var job in jobs)job.CookieFile=null;
+        try
+        {
+            SessionVault.Remove();
+            RefreshCookieStatus();
+            foreach(var job in jobs)job.CookieFile=null;
+        }
+        catch(Exception ex){MessageBox.Show(this,ex.Message,"Oturum dosyası",MessageBoxButton.OK,MessageBoxImage.Warning);}
+    }
+    private void RefreshCookieStatus()
+    {
+        hasStoredSession=SessionVault.Exists;
+        CookieStatus.Text=hasStoredSession?"Oturum kayıtlı (Windows hesabına bağlı şifreli kopya).":"Oturum dosyası seçilmedi.";
     }
     private Job? activityJob;
     private int activityPosition, activityTotal;
@@ -54,6 +62,7 @@ public partial class MainWindow : Window
         QueueList.ItemsSource = jobs;
         Folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         try { if (File.Exists(SettingsPath)) Folder.Text = File.ReadAllText(SettingsPath); } catch { }
+        if(!App.IsSmokeTest)RefreshCookieStatus();
         ready = true;
         InitVideoControls();
         MediaKind.SelectedIndex = 0;
@@ -178,7 +187,7 @@ public partial class MainWindow : Window
     private void QueueFailedRetries(RetryTarget[] targets,string? manualSource=null)
     {
         if(active!=null)return;
-        if(targets.Any(t=>Engine.IsAuthenticationError(t.Failure.Reason)) && selectedCookieFile==null)
+        if(targets.Any(t=>Engine.IsAuthenticationError(t.Failure.Reason)) && !hasStoredSession)
         {
             MessageBox.Show(this,"YouTube oturum doğrulaması istiyor. Tarayıcıda YouTube'a normal giriş yapıp doğrulama durumunu kontrol et; aynı başarısız istekleri topluca tekrar göndermek işe yaramayabilir. Erişim sorununu çözdükten sonra tekrar dene.",
                 "YouTube erişimi",MessageBoxButton.OK,MessageBoxImage.Warning);
@@ -191,8 +200,7 @@ public partial class MainWindow : Window
             bool spotify=Engine.IsSpotify(t.Parent.Url);
             if(spotify && !Engine.IsSpotifyTrack(t.Failure.Url))continue;
             if(!spotify && (!Uri.TryCreate(t.Failure.Url,UriKind.Absolute,out var u)||u.Scheme is not ("http" or "https")))continue;
-            var job=new Job(t.Failure.Url,t.Parent.Format,t.Parent.Quality,t.Parent.Folder,false,t.Parent.Video,manualSource)
-                {CookieFile=spotify||Engine.IsYoutubeVideo(t.Failure.Url)?selectedCookieFile:null};
+            var job=new Job(t.Failure.Url,t.Parent.Format,t.Parent.Quality,t.Parent.Folder,false,t.Parent.Video,manualSource);
             Engine.Validate(job);
             job.CollectionTitle=t.Failure.Title;
             retryOrigins[job]=t;
@@ -269,6 +277,20 @@ public partial class MainWindow : Window
         if (Directory.Exists(Folder.Text)) dialog.InitialDirectory = Folder.Text;
         if (dialog.ShowDialog(this) == true) { Folder.Text = dialog.FolderName; SaveFolder(); }
     }
+    private void CleanExistingNames(object sender,RoutedEventArgs e)
+    {
+        if(active!=null){MessageBox.Show(this,"Önce çalışan işlemi durdur.");return;}
+        try
+        {
+            string path=Path.GetFullPath(Folder.Text.Trim());
+            if(!Directory.Exists(path))throw new IOException("Klasör bulunamadı.");
+            if(MessageBox.Show(this,"Seçili klasördeki [Spotify kimliği] ile başlayan ses dosyalarının adları temizlenecek. Ses ve etiketler değişmez; aynı adlı dosyaların üzerine yazılmaz.",
+                "Dosya adlarını temizle",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+            int count=SpotifyFiles.CleanExisting(path);
+            MessageBox.Show(this,$"{count} dosya yeniden adlandırıldı.","Dosya adları");
+        }
+        catch(Exception ex){Report(ex.Message);}
+    }
     private void SaveFolder()
     {
         if (App.IsSmokeTest) return;
@@ -294,8 +316,7 @@ public partial class MainWindow : Window
             var video = ReadVideoSettings(format);
             if (video==null && format is ("AVI" or "MPG")) throw new ArgumentException("AVI / MPG için FFmpeg yeniden kodlama açık olmalı.");
             video?.Validate(format,quality);
-            var batch = urls.Select(url => new Job(url, format, quality, path, Playlist.IsChecked == true, video)
-                {CookieFile=Engine.IsSpotify(url)||Engine.IsYoutubeVideo(url)?selectedCookieFile:null}).ToArray();
+            var batch = urls.Select(url => new Job(url, format, quality, path, Playlist.IsChecked == true, video)).ToArray();
             foreach (var job in batch) Engine.Validate(job);
             Directory.CreateDirectory(path);
             foreach (var job in batch) jobs.Add(job);
@@ -405,6 +426,23 @@ public partial class MainWindow : Window
                 if(!tags.Contains("artist=Artist A, Artist B")||!tags.Contains("track=2/8")||!tags.Contains("attached_pic")||!tags.Contains("copy"))
                     throw new InvalidOperationException("Bağımsız motor metadata argümanları yanlış.");
             }
+            string naming=Path.Combine(folder,"naming"),indexRoot=Path.Combine(folder,"index");
+            Directory.CreateDirectory(naming);
+            string oldName="[2nhl9Eyda6d2Snj0wWWsyy] Artist - Song.mp3";
+            string clean=Path.Combine(naming,"Artist - Song.mp3");
+            File.WriteAllText(clean,"keep");
+            File.WriteAllText(Path.Combine(naming,oldName),"test");
+            if(SpotifyFiles.CleanExisting(naming,indexRoot)!=1 || File.Exists(Path.Combine(naming,oldName)) ||
+                File.ReadAllText(clean)!="keep" || !File.Exists(Path.Combine(naming,"Artist - Song (2).mp3")))
+                throw new InvalidOperationException("Dosya adı temizliği veya çakışma koruması yanlış.");
+            using(var staging=new SpotifyFiles(naming,".mp3",_=>{},indexRoot))
+            {
+                if(File.ReadAllText(Path.Combine(staging.Stage,oldName))!="test")
+                    throw new InvalidOperationException("Yeniden adlandırılan dosya eşleşmesi kayboldu.");
+                staging.PublishVerified("2nhl9Eyda6d2Snj0wWWsyy",".mp3");
+            }
+            if(Directory.GetFiles(naming).Length!=2 || SpotifyFiles.CleanName("Normal.mp3")!=null)
+                throw new InvalidOperationException("Mevcut dosyalar korunmadı.");
             var retryArgs=Engine.RetrySpotifyArgs(one,"input.spotdl","s","e","a",2);
             if(retryArgs[1]!="input.spotdl" || retryArgs[retryArgs.IndexOf("--threads")+1]!="1" ||
                retryArgs[retryArgs.IndexOf("--audio")+1]!="youtube")
@@ -530,11 +568,13 @@ public partial class MainWindow : Window
             FinishActivity("İndirme hazırlanıyor",$"{pending.Length} kuyruk öğesi · Motorlar kontrol ediliyor",0);
             ActivityProgress.IsIndeterminate=true; ActivityPercent.Text="—";
             await Engine.InstallAsync(false, EngineLog, cts.Token);
+            using var session=pending.Any(j=>Engine.IsSpotify(j.Url)||Engine.IsYoutubeVideo(j.Url)) && hasStoredSession ? SessionVault.Open() : null;
+            if(session!=null)AppendLog("Kayıtlı yerel oturum dosyası açıldı.");
             for(int position=0;position<pending.Length;position++)
             {
                 cts.Token.ThrowIfCancellationRequested();
                 var job=pending[position];
-                if(Engine.IsSpotify(job.Url)||Engine.IsYoutubeVideo(job.Url))job.CookieFile=selectedCookieFile;
+                if(Engine.IsSpotify(job.Url)||Engine.IsYoutubeVideo(job.Url))job.CookieFile=session?.Path;
                 job.ResetProgress(); job.Status = "Bilgiler alınıyor";
                 SetActivity(job,position+1,pending.Length);
                 StatusText.Text = job.Source + " · İndiriliyor";
@@ -580,6 +620,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) { Report("İşlem durduruldu."); }
         catch (Exception ex) { Report(ex.Message); }
         finally {
+            foreach(var job in pending)job.CookieFile=null;
             active = null; Busy(false);
             int finished=pending.Count(j=>j.Status=="Tamamlandı");
             int failures=pending.Sum(j=>j.Failed);

@@ -24,7 +24,7 @@ internal static class Engine
     }
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/0.8.3");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/0.8.4");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
     internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV" or "AVI" or "MPG";
@@ -626,6 +626,8 @@ internal static class Engine
     private static async Task RunSpotifyAsync(Job job,Action<string> log,CancellationToken token)
     {
         Validate(job);
+        using var names=new SpotifyFiles(job.Folder,"."+job.Format.ToLowerInvariant(),log);
+        job=new Job(job.Url,job.Format,job.Quality,names.Stage,job.Playlist,job.Video,job.ManualSource){CookieFile=job.CookieFile};
         string exe=Path.Combine(Tools,"spotdl.exe");
         string temp=Path.Combine(Root,"metadata-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
@@ -694,7 +696,7 @@ internal static class Engine
                 foreach(string line in errorLines.Where(l=>l.Contains("open.spotify.com/track/")))
                     Emit(log,"FAIL",new {title="Kaynak hata kaydı",url=ExtractTrackUrl(line)??job.Url,reason=line});
                 Emit(log,"FAIL",new {title="Sonuç listesi alınamadı",url=job.Url,reason=reason+
-                    " Tamamlanmış olabilecek dosyalar hedef klasörde bırakıldı; tüm parçaların kimlikleri doğrulanamadı."});
+                    " Tamamlanmış olabilecek dosyalar çalışma klasöründe korundu; tüm parçaların kimlikleri doğrulanamadı."});
                 token.ThrowIfCancellationRequested();
                 throw new IOException(reason,processError);
             }
@@ -760,6 +762,16 @@ internal static class Engine
                 try{await RetrySpotifyFailuresAsync(job,temp,retry,recovered,retryReasons,total,alreadyVerified,log,token);}
                 catch(OperationCanceledException){processError=new OperationCanceledException(token);}
                 catch(Exception ex){log("Otomatik tekrar işlemi: "+ex.Message);}
+            }
+            foreach(string id in verified.Where(p=>p.Value).Select(p=>p.Key).Concat(recovered).Distinct(StringComparer.Ordinal).ToArray())
+            {
+                try{names.PublishVerified(id,extension);}
+                catch(Exception ex)
+                {
+                    recovered.Remove(id);verified[id]=false;
+                    retryReasons[id]="Dosya adı/kayıt işlemi: "+ex.Message;
+                    log("Dosya hedefe aktarılamadı: "+id+" · "+ex.Message);
+                }
             }
             Emit(log,"LIST",new {title,total});
             for(int i=0;i<tracks.Length;i++)
