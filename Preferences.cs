@@ -30,23 +30,64 @@ internal static class Preferences
         English=lang=="en";
         ApplyTheme(Theme);
     }
-    internal static bool SelectLanguage(Window? owner)
+    internal static Window CreateLanguageDialog(Window? owner,Action<string> choose)
     {
-        var dialog=new Window{Title="Media Downloader · Language / Dil",Width=380,Height=190,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=owner==null?WindowStartupLocation.CenterScreen:WindowStartupLocation.CenterOwner};
+        var dialog=new Window
+        {
+            Title="Media Downloader · Language / Dil",
+            Width=Math.Min(440,Math.Max(220,SystemParameters.WorkArea.Width-32)),
+            SizeToContent=SizeToContent.Height,
+            MaxHeight=Math.Max(180,SystemParameters.WorkArea.Height-32),
+            ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,
+            FontFamily=new System.Windows.Media.FontFamily("Segoe UI"),
+            FontSize=14,
+            WindowStartupLocation=owner==null?WindowStartupLocation.CenterScreen:WindowStartupLocation.CenterOwner
+        };
         if(owner!=null)dialog.Owner=owner;
         var panel=new StackPanel{Margin=new Thickness(24)};
-        panel.Children.Add(new TextBlock{Text="Choose language / Dil seçin",FontSize=20,Margin=new Thickness(0,0,0,16)});
-        var tr=new Button{Content="Türkçe",Margin=new Thickness(0,0,0,8),Padding=new Thickness(8)};
-        var en=new Button{Content="English",Padding=new Thickness(8)};
-        tr.Click+=(_,_)=>{Save("language","tr");dialog.DialogResult=true;};
-        en.Click+=(_,_)=>{Save("language","en");dialog.DialogResult=true;};
-        panel.Children.Add(tr);panel.Children.Add(en);dialog.Content=panel;
+        panel.Children.Add(new TextBlock
+        {
+            Text="Choose language / Dil seçin",FontSize=20,FontWeight=FontWeights.SemiBold,
+            TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,20)
+        });
+        var tr=new Button{Content="Türkçe",MinHeight=44,HorizontalAlignment=HorizontalAlignment.Stretch,
+            Margin=new Thickness(0,0,0,10),Padding=new Thickness(12,8,12,8)};
+        var en=new Button{Content="English",MinHeight=44,HorizontalAlignment=HorizontalAlignment.Stretch,
+            Padding=new Thickness(12,8,12,8)};
+        tr.Click+=(_,_)=>choose("tr");
+        en.Click+=(_,_)=>choose("en");
+        panel.Children.Add(tr);panel.Children.Add(en);
+        dialog.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+        return dialog;
+    }
+    internal static bool SelectLanguage(Window? owner)
+    {
+        Window? dialog=null;
+        dialog=CreateLanguageDialog(owner,lang=>{Save("language",lang);dialog!.DialogResult=true;});
         return dialog.ShowDialog()==true;
+    }
+    internal static void VerifyLanguageDialog(Window owner)
+    {
+        var dialog=CreateLanguageDialog(owner,_=>{});
+        try
+        {
+            dialog.Show();
+            dialog.UpdateLayout();
+            var scroll=(ScrollViewer)dialog.Content;
+            var panel=(StackPanel)scroll.Content;
+            if(panel.Children.Count!=3||panel.Children[1] is not Button tr||panel.Children[2] is not Button en||
+                tr.ActualHeight<44||en.ActualHeight<44||tr.ActualWidth<=0||en.ActualWidth<=0)
+                throw new InvalidOperationException("Language dialog buttons did not lay out.");
+            if(SystemParameters.WorkArea.Height>=400&&scroll.ScrollableHeight>1)
+                throw new InvalidOperationException("Language dialog content is clipped.");
+        }
+        finally{dialog.Close();}
     }
     private static readonly Dictionary<string,string> EnglishText=new(StringComparer.Ordinal)
     {
         ["Media Downloader logosu"]="Media Downloader logo",
-        ["Kerem Özmen tarafından geliştirildi  ·  v2.0.0"]="Developed by Kerem Özmen  ·  v2.0.0",
+        ["Kerem Özmen tarafından geliştirildi  ·  v2.0.1"]="Developed by Kerem Özmen  ·  v2.0.1",
         ["Canlı indirme bildirimi"]="Download activity",
         ["İndirme hazırlanıyor"]="Preparing download",
         ["Bilgiler alınıyor…"]="Fetching information…",

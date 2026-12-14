@@ -398,7 +398,7 @@ struct GlassPanel:ViewModifier {
                 Image(systemName:"arrow.down.circle.fill").font(.system(size:32)).foregroundStyle(.blue)
                 VStack(alignment:.leading) {
                     Text("Media Downloader").font(.title2.bold())
-                    Text(L("Kerem Özmen tarafından geliştirildi","Developed by Kerem Özmen")+" · v2.0.0").font(.caption).foregroundStyle(.secondary)
+                    Text(L("Kerem Özmen tarafından geliştirildi","Developed by Kerem Özmen")+" · v2.0.1").font(.caption).foregroundStyle(.secondary)
                 }
                 if model.downloading {
                     HStack {

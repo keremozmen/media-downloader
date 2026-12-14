@@ -491,6 +491,7 @@ public partial class MainWindow : Window
         string folder=Path.Combine(Path.GetTempPath(),"BoxyQueueSmoke-"+Guid.NewGuid().ToString("N"));
         try
         {
+            Preferences.VerifyLanguageDialog(this);
             Folder.Text=folder;
             void AddAndVerify()
             {
@@ -527,7 +528,7 @@ public partial class MainWindow : Window
             MediaKind.SelectedIndex=0;
             AudioNamingPicker.SelectedIndex=2;
             if(AudioOptionsPanel.Visibility!=Visibility.Visible||VideoPanel.Visibility!=Visibility.Collapsed||
-                !DeveloperCredit.Text.Contains("Kerem Özmen")||!DeveloperCredit.Text.Contains("v2.0.0"))
+                !DeveloperCredit.Text.Contains("Kerem Özmen")||!DeveloperCredit.Text.Contains("v2.0.1"))
                 throw new InvalidOperationException("Ses ayarları veya geliştirici bilgisi yanlış.");
             AddAndVerify();
             MediaKind.SelectedIndex=1;

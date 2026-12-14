@@ -93,9 +93,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag=v2.0.0
+          tag=v2.0.1
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" dist/MediaDownloader.exe dist/SHA256.txt dist/MediaDownloader-macos-arm64.zip dist/MediaDownloader-macos-x86_64.zip dist/SHA256-macos-arm64.txt dist/SHA256-macos-x86_64.txt --target "$GITHUB_SHA" --title "Media Downloader 2.0" --notes "Windows and macOS. Turkish / English. Download the package for your platform." --latest
+            gh release create "$tag" dist/MediaDownloader.exe dist/SHA256.txt dist/MediaDownloader-macos-arm64.zip dist/MediaDownloader-macos-x86_64.zip dist/SHA256-macos-arm64.txt dist/SHA256-macos-x86_64.txt --target "$GITHUB_SHA" --title "Media Downloader 2.0.1" --notes "Windows and macOS. Fixed Windows language selection dialog." --latest
           else
             gh release upload "$tag" dist/MediaDownloader.exe dist/SHA256.txt dist/MediaDownloader-macos-arm64.zip dist/MediaDownloader-macos-x86_64.zip dist/SHA256-macos-arm64.txt dist/SHA256-macos-x86_64.txt --clobber
           fi
