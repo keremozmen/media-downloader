@@ -210,7 +210,7 @@ final class Runner: @unchecked Sendable {
             j.naming=naming;j.video=video;return j
         }
         guard !added.contains(where:{$0.spotify && $0.kind == .video}) else { status = "Spotify yalnızca ses formatlarını destekler."; return }
-        jobs += added; UserDefaults.standard.set(folder,forKey:"folder"); status = "\(added.count) öğe eklendi."
+        jobs += added; UserDefaults.standard.set(folder,forKey:"folder"); status = "Hazır"
     }
     func search(_ query:String) {
         guard !busy,query.trimmingCharacters(in:.whitespacesAndNewlines).count>=2,query.count<=200,
@@ -364,12 +364,18 @@ struct GlassPanel:ViewModifier {
     @AppStorage("language") private var language=""
     @AppStorage("theme") private var theme="system"
     @AppStorage("naming") private var naming=Naming.artistTitle
-    @State private var links="",query=""
+    @State private var links=""
+    @State private var query=""
     @State private var kind=Kind.audio
-    @State private var format="MP3",quality="En iyi"
-    @State private var playlist=true,installConfirm=false,logOpen=false
-    @State private var selected=Set<String>(),queueSelection=Set<UUID>()
-    @State private var video=VideoOptions(),preset=0
+    @State private var format="MP3"
+    @State private var quality="En iyi"
+    @State private var playlist=true
+    @State private var installConfirm=false
+    @State private var logOpen=false
+    @State private var selected=Set<String>()
+    @State private var queueSelection=Set<UUID>()
+    @State private var video=VideoOptions()
+    @State private var preset=0
     @State private var arrowY:CGFloat = -3
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     var scheme:ColorScheme?{theme=="light" ? .light:theme=="dark" ? .dark:nil}
@@ -419,7 +425,7 @@ struct GlassPanel:ViewModifier {
                         Picker(L("Tür","Type"),selection:$kind){ForEach(Kind.allCases,id:\.self){Text(display($0.rawValue)).tag($0)}}.pickerStyle(.segmented)
                             .onChange(of:kind){_ in format=kind == .audio ? "MP3":"MP4";quality="En iyi"}
                         Picker(L("Format","Format"),selection:$format){ForEach(kind == .audio ? Commands.audio:Commands.video,id:\.self){Text($0).tag($0)}}
-                            .onChange(of:format){_ in quality="En iyi"}
+                            .onChange(of:format){_ in if ["WAV","FLAC"].contains(format){quality="En iyi"}}
                         Picker(L("Kalite","Quality"),selection:$quality){ForEach(kind == .video ? Commands.videoQuality:(["WAV","FLAC"].contains(format) ? ["En iyi"]:Commands.audioQuality),id:\.self){Text(display($0)).tag($0)}}
                         if kind == .audio {Picker(L("Dosya adı","Filename"),selection:$naming){ForEach(Naming.allCases,id:\.self){Text($0.label).tag($0)}}}
                         else {videoSettings}
