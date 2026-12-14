@@ -1,6 +1,6 @@
 # Media Downloader
 
-**Windows v1.7.1 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
+**Windows v1.8.0 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
 
 Yerel medya indirme ve dönüştürme uygulaması. .NET 10 WPF / Microsoft Fluent arayüzü, açık/koyu tema ve canlı işlem kuyruğu.
 
@@ -24,7 +24,7 @@ Sürüm sayfasındaki **MediaDownloader.exe** dosyasını indirip çalıştır. 
 
 ## Windows: Şarkı araması ve çoklu seçim
 
-Ana pencerenin üstünde şarkı veya sanatçı adını yaz ve Enter'a bas. YouTube'dan en fazla 15 sonuç; video küçük resmi, kanal ve süre gösterilir. Birden fazla parçayı işaretle, **Seçilenleri kuyruğa ekle** düğmesine bas. Mevcut ses formatı, kalite ve klasör kullanılır (video seçiliyse MP3'e geçilir). İndirme ayrı Başlat düğmesiyle başlar. Sonuçlar gizlenip tekrar açılabilir. Arama oturum bilgisi kullanmaz; küçük resimler YouTube'dan alınır ve albüm kapağı olmak zorunda değildir. Yalnızca indirme hakkınız olan içeriklerde kullanın. Yeni web ses dosyaları video kimliği olmadan kaydedilir; aynı isim varsa numara eklenir. Tekrar indirilen aynı kaynak yeni bir numaralı dosya oluşturabilir. Mevcut dosyaların adlarını temizle düğmesi eski Spotify öneklerini ve web video kimliği son eklerini kaldırabilir; ses verisini değiştirmez. Deezer doğrudan ses aktarımı bu sürümde yoktur.
+Ana pencerenin üstünde şarkı veya sanatçı adını yaz ve Enter'a bas. YouTube'dan en fazla 15 sonuç; video küçük resmi, kanal ve süre gösterilir. Birden fazla parçayı işaretle, **Seçilenleri kuyruğa ekle** düğmesine bas. Mevcut ses formatı, kalite ve klasör kullanılır (video seçiliyse MP3'e geçilir). İndirme ayrı Başlat düğmesiyle başlar. Sonuçlar gizlenip tekrar açılabilir. Arama oturum bilgisi kullanmaz; küçük resimler YouTube'dan alınır ve albüm kapağı olmak zorunda değildir. Yalnızca indirme hakkınız olan içeriklerde kullanın. Yeni web ses dosyaları video kimliği olmadan kaydedilir; aynı isim varsa numara eklenir. Tekrar indirilen aynı kaynak yeni bir numaralı dosya oluşturabilir. Eski dosya adı temizleme düğmesi ana ekrandan kaldırılmıştır. Deezer doğrudan ses aktarımı bu sürümde yoktur.
 
 ## Ses isimlendirmesi ve kapaklar (Windows)
 
@@ -48,7 +48,11 @@ Web sesleri ve YouTube araması için spotDL metadata sorgusu artık varsayılan
 
 ## Mevcut dosyaya kapak ekleme
 
-MusicBrainz 503/429 yanıtında sunucu bekleme süresine uyan en fazla bir kısa tekrar yapılır; servis uzun bekleme isterse sonraki katalog istekleri de ertelenir. Katalogda olmayan parçalar için **Kapak ekle / düzelt** ile mevcut MP3/M4A/FLAC ve kullanım hakkınız olan yerel JPG/PNG/WebP görseli seçin. FFmpeg ses akışını yeniden kodlamadan kapağı gömer, FFprobe doğrular ve orijinal dosyanın .bak yedeği korunur. Geçerli sanatçı, başlık ve süre etiketleri bulunan parçalar için kapak yerel uygulama verisinde saklanır. Gelecekte sanatçı/başlık, süre (±3 saniye) ve varsa albüm eşleşirse bu kapak önce kullanılır. Arşiv yalnızca bilgisayarınızda tutulur; otomatik çevrimiçi eşleşme her şarkıda garanti değildir.
+MusicBrainz 503/429 yanıtında sunucu bekleme süresine uyan en fazla bir kısa tekrar yapılır; servis uzun bekleme isterse sonraki katalog istekleri de ertelenir. Önceki sürümlerde oluşturulan yerel kapak arşivi korunur; ana ekrandaki manuel kapak onarım düğmesi kaldırılmıştır. Arşiv yalnızca bilgisayarınızda tutulur; otomatik çevrimiçi eşleşme her şarkıda garanti değildir.
+
+## Performans ve Windows arayüzü
+
+Arama kuyruğunda ardışık en fazla beş uygun parçanın spotDL metadata sorgusu tek süreçte hazırlanır. İlk ses aktarımıyla eşzamanlı başlar; her sonuç gerçek dosyanın sanatçı, başlık, albüm ve süresine göre tekrar doğrulanır. Toplu sorgu eksikse gerektiğinde tek parça sorgusu kullanılır. İndirme iptalinde metadata süreci de durur; katalog çıktısı oturum bitince silinir. Hız artışı ağ ve servis durumuna bağlıdır. Başlık yanındaki kompakt ilerleme göstergesi ve hareketli indirme oku yalnızca indirme sürecinde animasyon gösterir (Windows animasyon tercihi dikkate alınır). Liste kaydırmaları piksel bazlıdır; log paneli kapalıyken metin kontrolü güncellenmez. Kapak ekle/düzelt ve eski dosya adı temizleme düğmeleri ana ekrandan kaldırıldı.
 
 ## Windows arayüzü
 
@@ -69,7 +73,7 @@ Seçilen şarkılar kuyruğa eklenince arama sonuçları kapanır. Sonuçlar dü
 1. Her satıra bir bağlantı gir.
 2. Medya türünü, formatı, kaliteyi ve kayıt klasörünü seç.
 3. Kuyruğa ekle, ardından indirmeyi başlat.
-4. İndirme bitince hata raporunda başarısız öğeleri incele. Önceki kimlik öneklerini kaldırmak için kayıt konumundaki dosya adlarını temizleme düğmesini kullan.
+4. İndirme bitince hata raporunda başarısız öğeleri incele. 
 
 Yalnızca indirme hakkın olan ve kaynağın izin verdiği içerikleri kullan. Spotify bağlantıları orijinal Spotify sesini indirmez; eşleşen medya kaynağını kullanır. Erişim reddi durumunda uygulama gereksiz tekrarları durdurur. WAV/FLAC dönüşümü kayıplı bir kaynağın kalitesini yükseltmez.
 

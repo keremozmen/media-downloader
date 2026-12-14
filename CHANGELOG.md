@@ -1,5 +1,11 @@
 # Sürüm geçmişi
 
+## v1.8.0 — Metadata performansı ve kompakt arayüz
+- Arama kuyruğunda beş parçaya kadar tek spotDL metadata-only süreci, ses aktarımıyla eşzamanlı; parça bazında doğrulama korunur.
+- Başlık yanında kompakt ilerleme ve hareketli indirme oku; piksel bazlı kaydırma.
+- Kapalı log panelinde metin kontrolü güncellenmez; iki eski bakım düğmesi kaldırıldı.
+- Mac değişmedi.
+
 ## v1.7.1 — Video başlıklarını temizleme
 - Official Audio / Music Video / Lyrics gibi sunum son ekleri katalog eşleştirmesinden ve normal dosya adından çıkarılır.
 - Remix, live, acoustic ve sped-up sürümleri korunur; orijinal başlık seçeneği değişmez.

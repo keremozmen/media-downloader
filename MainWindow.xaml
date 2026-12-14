@@ -24,17 +24,36 @@
   </Style>
  </Window.Resources>
  <Grid Margin="28,22,28,20">
-  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <Grid Margin="0,0,0,16">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
     <Image Source="Assets/MediaDownloader.ico" Width="54" Height="54" Margin="0,0,13,0" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Media Downloader logosu"/>
     <StackPanel>
      <TextBlock Text="Media Downloader" FontWeight="SemiBold" FontSize="27"/>
-     <TextBlock Text="MEDYA İNDİRME MERKEZİ  ·  v1.7.1" Style="{StaticResource Muted}"/>
+     <TextBlock Text="MEDYA İNDİRME MERKEZİ  ·  v1.8.0" Style="{StaticResource Muted}"/>
     </StackPanel>
    </StackPanel>
-   <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+   <Border x:Name="ActivityBubble" Grid.Column="1" Visibility="Collapsed" CornerRadius="8" BorderThickness="1"
+    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+    Margin="14,0,14,0" Padding="8,5" VerticalAlignment="Center" MaxWidth="430" HorizontalAlignment="Left"
+    AutomationProperties.Name="Canlı indirme bildirimi" AutomationProperties.LiveSetting="Polite">
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <Border Width="28" Height="28" Background="#1769D2" CornerRadius="7" VerticalAlignment="Center" Margin="0,0,8,0" ClipToBounds="True">
+      <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center">
+       <TextBlock.RenderTransform><TranslateTransform x:Name="ActivityArrowOffset"/></TextBlock.RenderTransform>
+      </TextBlock>
+     </Border>
+     <StackPanel Grid.Column="1" VerticalAlignment="Center" MinWidth="0">
+      <TextBlock x:Name="ActivityHeading" Text="İndirme hazırlanıyor" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"/>
+      <TextBlock x:Name="ActivityDetail" Text="Bilgiler alınıyor…" Style="{StaticResource Muted}" FontSize="10" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+      <ProgressBar x:Name="ActivityProgress" Height="4" Minimum="0" Maximum="100" Margin="0,4,0,0"/>
+     </StackPanel>
+     <TextBlock x:Name="ActivityPercent" Grid.Column="2" Text="—" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"/>
+    </Grid>
+   </Border>
+   <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
     <TextBlock Text="Tema" VerticalAlignment="Center" Margin="0,0,8,0"/>
     <ComboBox x:Name="ThemePicker" Width="108" SelectionChanged="ThemeChanged" AutomationProperties.Name="Tema">
      <ComboBoxItem Content="Sistem" IsSelected="True"/><ComboBoxItem Content="Açık"/><ComboBoxItem Content="Koyu"/>
@@ -51,7 +70,7 @@
     </DockPanel>
     <TextBlock x:Name="SongSearchStatus" Text="Sanatçı veya şarkı adını yazıp Enter'a bas. YouTube sonuçları." Style="{StaticResource Muted}" Margin="0,5,0,0"/>
     <StackPanel x:Name="SongResultsPanel" Visibility="Collapsed" Margin="0,9,0,0">
-     <ListBox x:Name="SongResults" MaxHeight="212" HorizontalContentAlignment="Stretch" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Şarkı arama sonuçları">
+     <ListBox x:Name="SongResults" PreviewMouseWheel="GentleScroll" ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" MaxHeight="212" HorizontalContentAlignment="Stretch" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Şarkı arama sonuçları">
       <ListBox.ItemTemplate>
        <DataTemplate>
         <Grid Margin="2,3">
@@ -83,27 +102,9 @@
     </StackPanel>
    </StackPanel>
   </Border>
-  <Border x:Name="ActivityBubble" Grid.Row="2" Visibility="Collapsed" CornerRadius="13" BorderThickness="1"
-    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Margin="0,0,0,14" Padding="14,10"
-    AutomationProperties.Name="Canlı indirme bildirimi" AutomationProperties.LiveSetting="Polite">
-   <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <Border Width="36" Height="36" Background="#1769D2" CornerRadius="10" VerticalAlignment="Center" Margin="0,0,12,0">
-     <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="17" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-    </Border>
-    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
-     <TextBlock x:Name="ActivityHeading" Text="İndirme hazırlanıyor" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis"/>
-     <TextBlock x:Name="ActivityDetail" Text="Bilgiler alınıyor…" Style="{StaticResource Muted}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
-    </StackPanel>
-    <StackPanel Grid.Column="2" VerticalAlignment="Center" Width="140">
-     <TextBlock x:Name="ActivityPercent" Text="—" FontWeight="SemiBold" FontSize="13" HorizontalAlignment="Right"/>
-     <ProgressBar x:Name="ActivityProgress" Height="5" Minimum="0" Maximum="100" Margin="0,5,0,0"/>
-    </StackPanel>
-   </Grid>
-  </Border>
-  <Grid Grid.Row="3">
+  <Grid Grid.Row="2">
    <Grid.ColumnDefinitions><ColumnDefinition Width="1.02*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="1.3*"/></Grid.ColumnDefinitions>
-   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <ScrollViewer x:Name="OptionsScroll" PreviewMouseWheel="GentleScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel>
      <TextBlock Text="Yeni indirme" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
      <Border Style="{StaticResource Card}">
@@ -207,8 +208,6 @@
         <TextBox x:Name="Folder" AutomationProperties.Name="Kayıt klasörü" VerticalContentAlignment="Center"/>
         <Button Grid.Column="1" Content="Gözat" Margin="8,0,0,0" Padding="14,7" Click="BrowseFolder"/>
        </Grid>
-       <Button x:Name="RepairCoverButton" Content="Kapak ekle / düzelt" Click="RepairCover" Margin="0,8,0,0" Padding="8,5" ToolTip="Mevcut MP3, M4A veya FLAC dosyasına kendi albüm kapağını ekle; yeniden indirme gerekmez."/>
-       <Button Content="Mevcut ses dosyalarının adlarını temizle" Click="CleanExistingNames" Margin="0,8,0,0" Padding="8,5"/>
        <Button x:Name="AddButton" Content="＋  Kuyruğa ekle" Margin="0,16,0,0" Padding="14,11"
         HorizontalContentAlignment="Center" Background="#1769D2" Foreground="White" FontWeight="SemiBold" Click="AddJobs"/>
       </StackPanel>
@@ -225,7 +224,7 @@
     <Border Grid.Row="1" Style="{StaticResource Card}" Padding="12">
      <Grid>
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <ListBox x:Name="QueueList" BorderThickness="0" Background="Transparent" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="İndirme kuyruğu">
+      <ListBox x:Name="QueueList" PreviewMouseWheel="GentleScroll" ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" BorderThickness="0" Background="Transparent" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="İndirme kuyruğu">
        <ListBox.ItemTemplate>
         <DataTemplate>
          <Border Padding="10,8" Margin="0,2" CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
@@ -264,16 +263,16 @@
      <Button x:Name="StartButton" Content="▶  İndirmeyi başlat" Padding="14,12" FontWeight="SemiBold" Background="#1769D2" Foreground="White" Click="StartDownloads"/>
      <Button x:Name="StopButton" Grid.Column="1" Content="■  Durdur" Margin="8,0,0,0" Padding="16,12" IsEnabled="False" Click="StopDownloads"/>
     </Grid>
-    <Expander Grid.Row="3" x:Name="LogExpander" Header="İşlem günlüğü" IsExpanded="False" Padding="6" Margin="0">
+    <Expander Grid.Row="3" x:Name="LogExpander" Expanded="LogExpanded" Header="İşlem günlüğü" IsExpanded="False" Padding="6" Margin="0">
      <Grid Height="135" Margin="4,4,4,0">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <DockPanel Margin="0,0,0,5"><Button Content="Temizle" DockPanel.Dock="Right" Click="ClearLog" Padding="8,2"/><Button Content="Logları kopyala" DockPanel.Dock="Right" Click="CopyLog" Margin="0,0,8,0" Padding="8,2"/><TextBlock Text="Ayrıntılı kayıt" Style="{StaticResource Muted}" VerticalAlignment="Center"/></DockPanel>
-      <TextBox Grid.Row="1" x:Name="Log" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="11" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="İşlem günlüğü"/>
+      <TextBox Grid.Row="1" x:Name="Log" PreviewMouseWheel="GentleScroll" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="11" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="İşlem günlüğü"/>
      </Grid>
     </Expander>
    </Grid>
   </Grid>
-  <Grid Grid.Row="4" Margin="0,16,0,0">
+  <Grid Grid.Row="3" Margin="0,16,0,0">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
     <Ellipse Width="8" Height="8" Fill="#38A169" Margin="0,0,8,0"/>

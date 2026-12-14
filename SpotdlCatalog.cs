@@ -5,8 +5,11 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 
 namespace MediaDownloader;
+
+internal sealed record CatalogPrefetch(string Query,Task<string?> Result,int QueryCount);
 
 internal static class SpotdlCatalog
 {
@@ -20,11 +23,15 @@ internal static class SpotdlCatalog
             q.Contains('/')||q.Contains('\\')||q.Contains(".spotdl",StringComparison.OrdinalIgnoreCase))return null;
         return q;
     }
-    internal static List<string> SaveArgs(string query,string output,string ffmpeg)=>new()
+    internal static List<string> SaveArgs(string query,string output,string ffmpeg)=>SaveArgs(new[]{query},output,ffmpeg);
+    internal static List<string> SaveArgs(IEnumerable<string> queries,string output,string ffmpeg)
     {
-        "save",query,"--save-file",output,"--ffmpeg",ffmpeg,"--threads","1","--max-retries","1",
-        "--headless","--simple-tui","--lyrics"
-    };
+        var args=new List<string>{"save"};
+        args.AddRange(queries);
+        args.AddRange(new[]{"--save-file",output,"--ffmpeg",ffmpeg,"--threads","1","--max-retries","1",
+            "--headless","--simple-tui","--lyrics"});
+        return args;
+    }
     internal static JsonElement? Select(string json,AudioMetadata tags,double seconds)
     {
         if(!double.IsFinite(seconds)||seconds<=0)return null;

@@ -21,7 +21,7 @@ internal static class MusicBrainzMetadata
     private static DateTime nextRequest=DateTime.MinValue;
     static MusicBrainzMetadata()
     {
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.7.1 (+https://github.com/keremozmen/media-downloader)");
+        Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.8.0 (+https://github.com/keremozmen/media-downloader)");
         Http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
     }
     private static string? S(JsonElement e,string key)=>e.ValueKind==JsonValueKind.Object?QueueProgress.Str(e,key):null;

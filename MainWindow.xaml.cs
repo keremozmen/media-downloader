@@ -515,11 +515,12 @@ public partial class MainWindow : Window
                 job.Indeterminate=false;
                 SetActivity(job,2,3);
                 UpdateLayout();
-                if(ActivityBubble.Visibility!=Visibility.Visible || ActivityHeading.Text!="Deneme playlisti" ||
+                if(ActivityBubble.Visibility!=Visibility.Visible || Grid.GetColumn(ActivityBubble)!=1 || !downloadAnimationActive || ActivityHeading.Text!="Deneme playlisti" ||
                    !ActivityDetail.Text.Contains("2/4") || !ActivityPercent.Text.Contains("42") ||
                    Math.Abs(ActivityProgress.Value-42)>0.01 || Icon==null)
                     throw new InvalidOperationException("Canlı bildirim veya uygulama ikonu doğrulanamadı.");
                 FinishActivity("Test tamamlandı","1/1",100);
+                if(downloadAnimationActive||ActivityArrowOffset.HasAnimatedProperties)throw new InvalidOperationException("İndirme animasyonu durmadı.");
                 jobs.Clear(); RefreshQueue(); UpdateLayout();
             }
             MediaKind.SelectedIndex=0; AddAndVerify();
@@ -698,6 +699,12 @@ public partial class MainWindow : Window
                     fromVideo.FileName(AudioNaming.SourceTitle,".mp3")!="Olası - Yine Sev Beni (Official Audio).mp3")
                     throw new InvalidOperationException("Video başlığı ayrıştırma testi başarısız.");
             }
+            var batchArgs=SpotdlCatalog.SaveArgs(new[]{"Artist - Track","Other - Song"},"out.spotdl","ffmpeg.exe");
+            if(batchArgs[0]!="save"||batchArgs[1]!="Artist - Track"||batchArgs[2]!="Other - Song"||
+                batchArgs.Count(a=>a=="--save-file")!=1||batchArgs.Contains("--preload")||
+                ScrollStep(120)!=-28||ScrollStep(-30)!=7||Math.Abs(ScrollStep(1200))>84||
+                VirtualizingPanel.GetScrollUnit(QueueList)!=ScrollUnit.Pixel||VirtualizingPanel.GetScrollUnit(SongResults)!=ScrollUnit.Pixel)
+                throw new InvalidOperationException("Toplu metadata veya piksel kaydırma testi başarısız.");
             if(AudioMetadata.CleanWebTitle("Track (Official Music Video)")!="Track"||
                 AudioMetadata.CleanWebTitle("Track [Official Audio] [Lyrics]")!="Track"||
                 AudioMetadata.CleanWebTitle("Track (Live) (Official Video)")!="Track (Live)"||
@@ -768,7 +775,7 @@ public partial class MainWindow : Window
     private void Busy(bool state)
     {
         AddButton.IsEnabled = RemoveButton.IsEnabled = ClearButton.IsEnabled = UpdateButton.IsEnabled = SongSearchButton.IsEnabled = !state;
-        SongQuery.IsEnabled=!state;SongResults.IsEnabled=!state;RepairCoverButton.IsEnabled=!state;RefreshSongSelection();
+        SongQuery.IsEnabled=!state;SongResults.IsEnabled=!state;RefreshSongSelection();
         StopButton.IsEnabled = state;
         RefreshQueue();
     }
@@ -777,11 +784,78 @@ public partial class MainWindow : Window
         AppendLog(message);
         StatusText.Text = message.Length > 80 ? message[..80] + "…" : message;
     }
+    private void LogExpanded(object sender,RoutedEventArgs e)
+    {
+        if(Log==null)return;
+        int length=Math.Min(fullLog.Length,100000);
+        Log.Text=fullLog.ToString(fullLog.Length-length,length);
+        Log.ScrollToEnd();
+    }
     private void AppendLog(string line)
     {
-        if (Log.Text.Length > 150000) Log.Text = Log.Text[^100000..];
         string entry=$"[{DateTime.Now:HH:mm:ss}] {line}{Environment.NewLine}";
-        fullLog.Append(entry); Log.AppendText(entry); Log.ScrollToEnd();
+        fullLog.Append(entry);
+        if(LogExpander.IsExpanded)
+        {
+            bool follow=Log.VerticalOffset>=Log.ExtentHeight-Log.ViewportHeight-12;
+            if(Log.Text.Length>150000&&follow)Log.Text=Log.Text[^100000..];
+            Log.AppendText(entry);
+            if(follow)Log.ScrollToEnd();
+        }
+    }
+    private sealed class ScrollState { public long Last; public double Target; }
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ScrollViewer,ScrollState> scrollStates=new();
+    private static ScrollViewer? FindScrollViewer(DependencyObject root)
+    {
+        if(root is ScrollViewer viewer)return viewer;
+        if(root is not System.Windows.Media.Visual)return null;
+        for(int i=0;i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);i++)
+        {
+            var found=FindScrollViewer(System.Windows.Media.VisualTreeHelper.GetChild(root,i));
+            if(found!=null)return found;
+        }
+        return null;
+    }
+    internal static double ScrollStep(int delta)=>Math.Clamp(-delta/120.0*28,-84,84);
+    private void GentleScroll(object sender,System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if(sender is not DependencyObject root||e.Delta==0)return;
+        // Leave editable text boxes and dropdowns inside the options pane to their own controls.
+        if(sender==OptionsScroll)
+        {
+            for(DependencyObject? node=e.OriginalSource as DependencyObject;node!=null&&node!=root;)
+            {
+                if(node is ComboBox||node is TextBox)return;
+                node=node is FrameworkContentElement f?f.Parent:
+                    node is System.Windows.Media.Visual?System.Windows.Media.VisualTreeHelper.GetParent(node):null;
+            }
+        }
+        var viewer=FindScrollViewer(root);
+        if(viewer==null||viewer.ScrollableHeight<=0)return;
+        var state=scrollStates.GetOrCreateValue(viewer);
+        long now=Environment.TickCount64;
+        if(now-state.Last>160)state.Target=viewer.VerticalOffset;
+        state.Last=now;
+        state.Target=Math.Clamp(state.Target+ScrollStep(e.Delta),0,viewer.ScrollableHeight);
+        viewer.ScrollToVerticalOffset(state.Target);
+        e.Handled=true;
+    }
+    private bool downloadAnimationActive;
+    private void SetDownloadAnimation(bool running)
+    {
+        if(downloadAnimationActive==running)return;
+        downloadAnimationActive=running;
+        ActivityArrowOffset.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty,null);
+        ActivityArrowOffset.Y=0;
+        if(running&&SystemParameters.ClientAreaAnimation)
+        {
+            var motion=new System.Windows.Media.Animation.DoubleAnimation(-3,3,TimeSpan.FromMilliseconds(380))
+            {
+                AutoReverse=true,RepeatBehavior=System.Windows.Media.Animation.RepeatBehavior.Forever,
+                EasingFunction=new System.Windows.Media.Animation.SineEase{EasingMode=System.Windows.Media.Animation.EasingMode.EaseInOut}
+            };
+            ActivityArrowOffset.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty,motion);
+        }
     }
     private void EngineLog(string line) => Dispatcher.InvokeAsync(() => AppendLog(line));
     private void SetActivity(Job job,int position,int total)
@@ -790,6 +864,7 @@ public partial class MainWindow : Window
         activityJob=job; activityPosition=position; activityTotal=total;
         job.PropertyChanged+=ActivityChanged;
         ActivityBubble.Visibility=Visibility.Visible;
+        SetDownloadAnimation(true);
         RefreshActivity();
     }
     private void ActivityChanged(object? sender,PropertyChangedEventArgs e)
@@ -816,6 +891,7 @@ public partial class MainWindow : Window
     {
         if(activityJob!=null)activityJob.PropertyChanged-=ActivityChanged;
         activityJob=null;
+        SetDownloadAnimation(false);
         ActivityBubble.Visibility=Visibility.Visible;
         ActivityHeading.Text=title; ActivityHeading.ToolTip=title;
         ActivityDetail.Text=detail; ActivityDetail.ToolTip=detail;
@@ -838,11 +914,14 @@ public partial class MainWindow : Window
     {
         if(active!=null || pending.Length==0)return;
         using var cts = new CancellationTokenSource(); active = cts; Busy(true);
+        using var catalogCts=CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
+        Task<string?>? catalogBatch=null;
         try
         {
             StatusText.Text = "Motorlar kontrol ediliyor…";
             FinishActivity("İndirme hazırlanıyor","Motorlar kontrol ediliyor",0);
             ActivityProgress.IsIndeterminate=true; ActivityPercent.Text="—";
+            SetDownloadAnimation(true);
             await Engine.InstallAsync(false, EngineLog, cts.Token);
             using var session=pending.Any(j=>Engine.IsSpotify(j.Url)||Engine.IsYoutubeVideo(j.Url)) && hasStoredSession ? SessionVault.Open() : null;
             if(session!=null)AppendLog("Kayıtlı yerel oturum dosyası açıldı.");
@@ -850,6 +929,11 @@ public partial class MainWindow : Window
             {
                 cts.Token.ThrowIfCancellationRequested();
                 var job=pending[position];
+                if(job.PrefetchedCatalog==null&&Engine.CanPrefetchSearchCatalog(job))
+                {
+                    if(catalogBatch!=null)await catalogBatch;
+                    catalogBatch=Engine.BeginSearchCatalogBatch(pending.Skip(position).TakeWhile(Engine.CanPrefetchSearchCatalog).Take(5).ToArray(),EngineLog,catalogCts.Token);
+                }
                 if(Engine.IsSpotify(job.Url)||Engine.IsYoutubeVideo(job.Url))job.CookieFile=session?.Path;
                 job.ResetProgress(); job.Status = "Bilgiler alınıyor";
                 SetActivity(job,position+1,pending.Length);
@@ -896,7 +980,10 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) { Report("İşlem durduruldu."); }
         catch (Exception ex) { Report(ex.Message); }
         finally {
-            foreach(var job in pending)job.CookieFile=null;
+            catalogCts.Cancel();
+            if(catalogBatch!=null)
+                try{await catalogBatch;}catch(OperationCanceledException){}catch(Exception ex){AppendLog("Metadata: "+ex.Message);}
+            foreach(var job in pending){job.CookieFile=null;job.PrefetchedCatalog=null;}
             active = null; Busy(false);
             int finished=pending.Count(j=>j.Status=="Tamamlandı");
             int failures=pending.Sum(j=>j.Failed);
@@ -935,6 +1022,7 @@ public sealed class Job : INotifyPropertyChanged
     internal AudioNaming Naming {get;set;}=AudioNaming.ArtistTitle;
     internal MetadataSource Metadata {get;set;}=MetadataSource.SpotdlOnly;
     internal SongSearchResult? SearchMetadata {get;set;}
+    internal CatalogPrefetch? PrefetchedCatalog {get;set;}
     public string Details => $"{Source}  ·  {Format}  ·  {Quality}" + (Video==null?"":$"  ·  {Video.Codec}  ·  {Video.Fps} FPS  ·  {Video.AudioCodec}");
     private string status = "Bekliyor", collectionTitle = "Bağlantı", currentTitle = "—", transferText = "Bekliyor";
     private double progress;
