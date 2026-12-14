@@ -1,5 +1,11 @@
 # Sürüm geçmişi
 
+## v1.6.0 — MusicBrainz metadata
+- Web seslerinde MusicBrainz ve Cover Art Archive 500 px ön kapak önceliği.
+- Kalıcı metadata kaynağı ayarı, varsayılan olarak YouTube kapağına geri dönülmez.
+- Sanatçı, başlık, süre ve albüm belirsizliği kontrolleri; mevcutsa tarih ve tekil ISRC.
+- Çevrimdışı eşleştirme testleri; macOS değişmedi.
+
 ## v1.5.0 — Kapak geri dönüşü ve sade kuyruk
 - Aramadaki seçili video kimliğinden küçük resim alternatifleri; eksik metadata durumunda güvenli geri dönüş; FFprobe ile gömülü resim kontrolü.
 - Kuyruğa ekleyince arama sonuçları otomatik gizlenir.

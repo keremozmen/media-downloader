@@ -1,6 +1,6 @@
 # Media Downloader
 
-**Windows v1.5.0 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
+**Windows v1.6.0 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
 
 Yerel medya indirme ve dönüştürme uygulaması. .NET 10 WPF / Microsoft Fluent arayüzü, açık/koyu tema ve canlı işlem kuyruğu.
 
@@ -30,7 +30,15 @@ Ana pencerenin üstünde şarkı veya sanatçı adını yaz ve Enter'a bas. YouT
 
 Çıktı ayarlarında **Ses dosyası isimlendirme**: Sanatçı - Şarkı (varsayılan), Şarkı - Sanatçı, Yalnızca şarkı adı veya Kaynağın orijinal başlığı. Tercih uygulama verisinde saklanır, kuyruğa ekleme anında her işe uygulanır. Yeni Spotify dosyaları da seçilen adı alır; daha önce indekslenen dosyalar yeniden adlandırılmaz. Video adları değişmez.
 
-YouTube/web sesleri için motorun gerçek parça/sanatçı metadata bilgisi önceliklidir; yoksa başlık ayrıştırılır, en son kanal/yükleyici adı kullanılır. Bu tahmin her zaman gerçek sanatçı değildir. MP3, M4A ve FLAC için seçilen video kimliğinden arama ekranındaki küçük resim ve alternatif boyutlar denenir. Motor farklı kimlik bildirirse kapak kullanılmaz; kimlik bilgisi eksikse tek video bağlantısı esas alınır. FFprobe ile gömülü görsel doğrulanır. FFmpeg, önceki görsel akışlarını kaldırıp bu parçaya ait görseli ve etiketleri ekler; ses yeniden kodlanmaz. Kapak alınamazsa başka şarkının görseli kullanılmaz. WAV/OPUS için kapak gömme yoktur. Eski MP3 dosyaları otomatik onarılmaz; gerekirse yeniden indirilir. YouTube küçük resmi gerçek albüm kapağı olmayabilir.
+YouTube/web sesleri için motorun gerçek parça/sanatçı metadata bilgisi önceliklidir; yoksa başlık ayrıştırılır, en son kanal/yükleyici adı kullanılır. Bu tahmin her zaman gerçek sanatçı değildir. YouTube görseli tercih edilmişse MP3, M4A ve FLAC için seçilen video kimliğinden arama ekranındaki küçük resim ve alternatif boyutlar denenir. Motor farklı kimlik bildirirse kapak kullanılmaz; kimlik bilgisi eksikse tek video bağlantısı esas alınır. FFprobe ile gömülü görsel doğrulanır. FFmpeg, önceki görsel akışlarını kaldırıp bu parçaya ait görseli ve etiketleri ekler; ses yeniden kodlanmaz. Kapak alınamazsa başka şarkının görseli kullanılmaz. WAV/OPUS için kapak gömme yoktur. Eski MP3 dosyaları otomatik onarılmaz; gerekirse yeniden indirilir. YouTube küçük resmi gerçek albüm kapağı olmayabilir.
+
+## MusicBrainz ve Cover Art Archive (Windows)
+
+Yeni web sesleri için varsayılan metadata kaynağı MusicBrainz, kapak kaynağı Cover Art Archive'dır. Çıktı ayarlarında YouTube görseline geri dönüşü veya yalnızca kaynak bilgisini seçebilirsin. Ayar kuyruğa eklenirken kaydedilir; Spotify bağlantıları mevcut kendi metadata akışını kullanır. Arama sonuçlarının önizlemeleri hâlâ YouTube küçük resimleridir.
+
+Şarkı ve sanatçı eşleşmesi tam olmalı, süre mevcutsa en fazla 5 saniye farklı olabilir. Birden fazla olası kayıt varsa kaynak etiketleri korunur; birden fazla albüm varsa ve kaynak albüm belirtmemişse yanlış kapak atamamak için kapak seçilmez. Tek albüm eşleşmesinde Cover Art Archive 500 piksel ön kapak denenir. Albüm, tarih ve tekil ISRC mevcutsa eklenir. Bu eşleştirme ses parmak izi doğrulaması değildir; tüm kayıtlar katalogda bulunmaz. MusicBrainz istekleri saniyede en fazla bir olacak şekilde sıralanır; anahtar gerekmez. Aranan sanatçı ve parça adı MusicBrainz'e, eşleşen yayın kimliği kapak servisine gönderilir. Kapak görselleri kendi kullanım haklarına tabidir. Eşleşme ya da bağlantı hatası indirmeyi engellemez. Önceden oluşturulmuş dosyalar değişmez.
+
+[MusicBrainz API](https://musicbrainz.org/doc/MusicBrainz_API) · [Cover Art Archive API](https://musicbrainz.org/doc/Cover_Art_Archive/API)
 
 ## Windows arayüzü
 

@@ -11,7 +11,9 @@ internal enum AudioNaming { ArtistTitle, TitleArtist, TitleOnly, SourceTitle }
 
 internal sealed record AudioMetadata(string Artist,string Title,string SourceTitle,string? Album)
 {
-    internal const string PrintTemplate="{\"id\":%(id)j,\"title\":%(title)j,\"track\":%(track)j,\"artist\":%(artist)j,\"artists\":%(artists)j,\"creator\":%(creator)j,\"channel\":%(channel)j,\"uploader\":%(uploader)j,\"album\":%(album)j}";
+    internal string? Date {get;init;}
+    internal string? Isrc {get;init;}
+    internal const string PrintTemplate="{\"id\":%(id)j,\"title\":%(title)j,\"track\":%(track)j,\"artist\":%(artist)j,\"artists\":%(artists)j,\"creator\":%(creator)j,\"channel\":%(channel)j,\"uploader\":%(uploader)j,\"album\":%(album)j,\"duration\":%(duration)j}";
     private static string? Field(JsonElement data,string name)
     {
         if(data.ValueKind!=JsonValueKind.Object)return null;
@@ -103,6 +105,8 @@ internal sealed record AudioMetadata(string Artist,string Title,string SourceTit
             "-metadata:s:v:0","title=Album cover","-metadata:s:v:0","comment=Cover (Front)"});
         args.AddRange(new[]{"-metadata","title="+Title,"-metadata","artist="+Artist});
         if(Album!=null)args.AddRange(new[]{"-metadata","album="+Album});
+        if(Date!=null)args.AddRange(new[]{"-metadata","date="+Date});
+        if(Isrc!=null)args.AddRange(new[]{"-metadata","ISRC="+Isrc});
         if(Path.GetExtension(output).Equals(".mp3",StringComparison.OrdinalIgnoreCase))
             args.AddRange(new[]{"-id3v2_version","3"});
         args.Add(output);return args;

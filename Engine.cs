@@ -24,7 +24,7 @@ internal static class Engine
     }
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.5.0");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.6.0");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
     internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV" or "AVI" or "MPG";
@@ -243,8 +243,25 @@ internal static class Engine
             var hint=job.SearchMetadata?.Url==url?job.SearchMetadata:null;
             var tags=AudioMetadata.FromWeb(metadata,hint?.Title??Path.GetFileNameWithoutExtension(source),hint?.Channel);
             string extension=Path.GetExtension(source);
-            string? cover=job.Format is "MP3" or "M4A" or "FLAC"?
-                await TryWebCoverAsync(AudioMetadata.CoverCandidates(url,metadata),stage,log,token):null;
+            bool supportsCover=job.Format is "MP3" or "M4A" or "FLAC";
+            string? cover=null;
+            if(job.Metadata!=MetadataSource.YoutubeOnly)
+            {
+                double? seconds=metadata.ValueKind==JsonValueKind.Object&&
+                    double.TryParse(QueueProgress.Str(metadata,"duration"),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double duration)&&
+                    double.IsFinite(duration)&&duration>0?duration:null;
+                log("MusicBrainz: "+tags.Artist+" - "+tags.Title);
+                var match=await MusicBrainzMetadata.LookupAsync(tags,seconds,log,token);
+                if(match!=null)
+                {
+                    tags=match.Tags;
+                    log("MusicBrainz: kayıt eşleşti.");
+                    if(supportsCover)cover=await TryWebCoverAsync(match.Covers,stage,log,token);
+                }
+                else log("MusicBrainz: kesin eşleşme yok; kaynak etiketleri korunuyor.");
+            }
+            if(supportsCover&&cover==null&&job.Metadata!=MetadataSource.MusicBrainzOnly)
+                cover=await TryWebCoverAsync(AudioMetadata.CoverCandidates(url,metadata),stage,log,token);
             string tagged=Path.Combine(stage,"tagged-"+Guid.NewGuid().ToString("N")+extension);
             try
             {
@@ -293,7 +310,7 @@ internal static class Engine
         foreach(string url in candidates)
         {
             string? result=await TryWebCoverCandidateAsync(url,stage,token);
-            if(result!=null){log("Seçilen videonun kapak görseli alındı.");return result;}
+            if(result!=null){log("Eşleşen kapak görseli alındı.");return result;}
         }
         if(candidates.Count>0)log("Bu parçanın kapağı alınamadı; kapaksız kaydedilecek.");
         return null;

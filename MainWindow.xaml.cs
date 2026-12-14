@@ -57,6 +57,14 @@ public partial class MainWindow : Window
     private readonly System.Text.StringBuilder fullLog = new();
     private static readonly string SettingsPath = Path.Combine(Engine.Root, "folder.txt");
     private static readonly string NamingPath = Path.Combine(Engine.Root,"audio-naming.txt");
+    private static readonly string MetadataPath=Path.Combine(Engine.Root,"metadata-source.txt");
+    private MetadataSource SelectedMetadata => (MetadataSource)Math.Clamp(MetadataPicker.SelectedIndex,0,2);
+    private void MetadataChanged(object sender,SelectionChangedEventArgs e)
+    {
+        if(!ready||App.IsSmokeTest)return;
+        try{Directory.CreateDirectory(Engine.Root);File.WriteAllText(MetadataPath,SelectedMetadata.ToString());}
+        catch(Exception ex){Report("Metadata ayarı kaydedilemedi: "+ex.Message);}
+    }
     private AudioNaming SelectedNaming => (AudioNaming)Math.Clamp(AudioNamingPicker.SelectedIndex,0,3);
     private void AudioNamingChanged(object sender,SelectionChangedEventArgs e)
     {
@@ -78,6 +86,7 @@ public partial class MainWindow : Window
             {
                 if(File.Exists(NamingPath)&&Enum.TryParse<AudioNaming>(File.ReadAllText(NamingPath),out var mode)&&Enum.IsDefined(mode))
                     AudioNamingPicker.SelectedIndex=(int)mode;
+                if(File.Exists(MetadataPath)&&Enum.TryParse<MetadataSource>(File.ReadAllText(MetadataPath),out var source)&&Enum.IsDefined(source))MetadataPicker.SelectedIndex=(int)source;
             }
             catch{}
         }
@@ -108,7 +117,7 @@ public partial class MainWindow : Window
         bool video = Engine.IsVideo(format);
         bool lossless = format is "FLAC" or "WAV";
         VideoPanel.Visibility = video ? Visibility.Visible : Visibility.Collapsed;
-        AudioNamingPicker.IsEnabled=!video;
+        AudioNamingPicker.IsEnabled=!video;MetadataPicker.IsEnabled=!video;
         if (video) SetVideoFormat(format);
         FormatLabel.Text = video ? "Video formatı" : "Ses formatı";
         QualityLabel.Text = video ? "Maks. çözünürlük" : "Ses kalitesi";
@@ -219,7 +228,7 @@ public partial class MainWindow : Window
             bool spotify=Engine.IsSpotify(t.Parent.Url);
             if(spotify && !Engine.IsSpotifyTrack(t.Failure.Url))continue;
             if(!spotify && (!Uri.TryCreate(t.Failure.Url,UriKind.Absolute,out var u)||u.Scheme is not ("http" or "https")))continue;
-            var job=new Job(t.Failure.Url,t.Parent.Format,t.Parent.Quality,t.Parent.Folder,false,t.Parent.Video,manualSource){Naming=t.Parent.Naming,SearchMetadata=t.Parent.SearchMetadata};
+            var job=new Job(t.Failure.Url,t.Parent.Format,t.Parent.Quality,t.Parent.Folder,false,t.Parent.Video,manualSource){Naming=t.Parent.Naming,SearchMetadata=t.Parent.SearchMetadata,Metadata=t.Parent.Metadata};
             Engine.Validate(job);
             job.CollectionTitle=t.Failure.Title;
             retryOrigins[job]=t;
@@ -335,7 +344,7 @@ public partial class MainWindow : Window
             var video = ReadVideoSettings(format);
             if (video==null && format is ("AVI" or "MPG")) throw new ArgumentException("AVI / MPG için FFmpeg yeniden kodlama açık olmalı.");
             video?.Validate(format,quality);
-            var batch = urls.Select(url => new Job(url, format, quality, path, Playlist.IsChecked == true, video){Naming=SelectedNaming}).ToArray();
+            var batch = urls.Select(url => new Job(url, format, quality, path, Playlist.IsChecked == true, video){Naming=SelectedNaming,Metadata=SelectedMetadata}).ToArray();
             foreach (var job in batch) Engine.Validate(job);
             Directory.CreateDirectory(path);
             foreach (var job in batch) jobs.Add(job);
@@ -440,8 +449,8 @@ public partial class MainWindow : Window
             }
             if(string.IsNullOrWhiteSpace(quality))quality="En iyi";
             var batch=selected.Where(song=>!jobs.Any(j=>j.Url==song.Url&&j.Format==format&&j.Quality==quality&&
-                j.Folder.Equals(folder,StringComparison.OrdinalIgnoreCase)&&j.Naming==SelectedNaming&&!j.HasFailures))
-                .Select(song=>new Job(song.Url,format,quality,folder,false){CollectionTitle=song.Title,Naming=SelectedNaming,SearchMetadata=song}).ToArray();
+                j.Folder.Equals(folder,StringComparison.OrdinalIgnoreCase)&&j.Naming==SelectedNaming&&j.Metadata==SelectedMetadata&&!j.HasFailures))
+                .Select(song=>new Job(song.Url,format,quality,folder,false){CollectionTitle=song.Title,Naming=SelectedNaming,SearchMetadata=song,Metadata=SelectedMetadata}).ToArray();
             foreach(var job in batch)Engine.Validate(job);
             Directory.CreateDirectory(folder);
             foreach(var job in batch)jobs.Add(job);
@@ -628,6 +637,22 @@ public partial class MainWindow : Window
             using(var fallbackMeta=System.Text.Json.JsonDocument.Parse("{\"title\":\"Artist - Track\",\"channel\":\"Label\"}"))
                 if(AudioMetadata.FromWeb(fallbackMeta.RootElement,"fallback").FileName(AudioNaming.ArtistTitle,".mp3")!="Artist - Track.mp3")
                     throw new InvalidOperationException("Sanatçı ve başlık ayrıştırması yanlış.");
+            const string catalogJson="""
+                {"recordings":[{"id":"11111111-1111-4111-8111-111111111111","title":"Track","length":180000,"artist-credit":[{"name":"Artist"}],"isrcs":["USABC2600001"],"releases":[{"id":"22222222-2222-4222-8222-222222222222","title":"Album","status":"Official","date":"2026-01-01"}]}]}
+                """;
+            var original=new AudioMetadata("Artist","Track","Artist - Track",null);
+            var catalog=MusicBrainzMetadata.Select(catalogJson,original,181);
+            if(catalog==null||catalog.Tags.Album!="Album"||catalog.Tags.Isrc!="USABC2600001"||
+                catalog.Covers.Count!=1||catalog.Covers[0]!="https://coverartarchive.org/release/22222222-2222-4222-8222-222222222222/front-500"||
+                MusicBrainzMetadata.Select(catalogJson,original with {Title="Track (Remix)"},181)!=null||
+                MusicBrainzMetadata.Select(catalogJson,original,200)!=null||
+                MusicBrainzMetadata.Select(catalogJson,original with {Artist="Wrong artist"},181)!=null)
+                throw new InvalidOperationException("MusicBrainz eşleştirme testi başarısız.");
+            var ambiguous=MusicBrainzMetadata.Select(catalogJson.Replace("\"status\":\"Official\",\"date\":\"2026-01-01\"}","\"status\":\"Official\",\"date\":\"2026-01-01\"},{\"id\":\"33333333-3333-4333-8333-333333333333\",\"title\":\"Another Album\",\"status\":\"Official\"}"),original,180);
+            if(ambiguous==null||ambiguous.Covers.Count!=0)throw new InvalidOperationException("Belirsiz albüm kapağı seçildi.");
+            MetadataPicker.SelectedIndex=1;
+            if(SelectedMetadata!=MetadataSource.MusicBrainzThenYoutube)throw new InvalidOperationException("Metadata kaynağı seçimi yanlış.");
+            MetadataPicker.SelectedIndex=0;
             AudioNamingPicker.SelectedIndex=2;
             if(SelectedNaming!=AudioNaming.TitleOnly)throw new InvalidOperationException("İsimlendirme seçimi yanlış.");
             AudioNamingPicker.SelectedIndex=0;
@@ -846,6 +871,7 @@ public sealed class Job : INotifyPropertyChanged
     public string? ManualSource { get; }
     internal string? CookieFile { get; set; }
     internal AudioNaming Naming {get;set;}=AudioNaming.ArtistTitle;
+    internal MetadataSource Metadata {get;set;}=MetadataSource.MusicBrainzOnly;
     internal SongSearchResult? SearchMetadata {get;set;}
     public string Details => $"{Source}  ·  {Format}  ·  {Quality}" + (Video==null?"":$"  ·  {Video.Codec}  ·  {Video.Fps} FPS  ·  {Video.AudioCodec}");
     private string status = "Bekliyor", collectionTitle = "Bağlantı", currentTitle = "—", transferText = "Bekliyor";

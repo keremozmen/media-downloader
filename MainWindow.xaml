@@ -31,7 +31,7 @@
     <Image Source="Assets/MediaDownloader.ico" Width="54" Height="54" Margin="0,0,13,0" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Media Downloader logosu"/>
     <StackPanel>
      <TextBlock Text="Media Downloader" FontWeight="SemiBold" FontSize="27"/>
-     <TextBlock Text="MEDYA İNDİRME MERKEZİ  ·  v1.5.0" Style="{StaticResource Muted}"/>
+     <TextBlock Text="MEDYA İNDİRME MERKEZİ  ·  v1.6.0" Style="{StaticResource Muted}"/>
     </StackPanel>
    </StackPanel>
    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -143,6 +143,13 @@
         <ComboBoxItem Content="Kaynağın orijinal başlığı"/>
        </ComboBox>
        <TextBlock Text="Yeni ses dosyalarına uygulanır. Aynı isim varsa numara eklenir." Style="{StaticResource Muted}" Margin="0,5,0,0"/>
+       <TextBlock Text="Metadata ve kapak kaynağı (web sesleri)" Style="{StaticResource FieldLabel}"/>
+       <ComboBox x:Name="MetadataPicker" SelectionChanged="MetadataChanged" AutomationProperties.Name="Metadata ve kapak kaynağı">
+        <ComboBoxItem Content="MusicBrainz / Cover Art Archive (varsayılan)" IsSelected="True"/>
+        <ComboBoxItem Content="MusicBrainz, yoksa YouTube görseli"/>
+        <ComboBoxItem Content="Yalnızca kaynak bilgileri ve YouTube görseli"/>
+       </ComboBox>
+       <TextBlock Text="Eşleşmeyen albümler kapaksız kalabilir. Kapakları kullanım haklarına uygun kullanın." Style="{StaticResource Muted}" Margin="0,5,0,0"/>
        <StackPanel x:Name="VideoPanel" Visibility="Collapsed" Margin="0,12,0,0">
         <Border CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Padding="12">
          <StackPanel>
