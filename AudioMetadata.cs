@@ -1,0 +1,95 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace MediaDownloader;
+
+internal enum AudioNaming { ArtistTitle, TitleArtist, TitleOnly, SourceTitle }
+
+internal sealed record AudioMetadata(string Artist,string Title,string SourceTitle,string? Album)
+{
+    internal const string PrintTemplate="{\"id\":%(id)j,\"title\":%(title)j,\"track\":%(track)j,\"artist\":%(artist)j,\"artists\":%(artists)j,\"creator\":%(creator)j,\"channel\":%(channel)j,\"uploader\":%(uploader)j,\"album\":%(album)j}";
+    private static string? Field(JsonElement data,string name)
+    {
+        if(data.ValueKind!=JsonValueKind.Object)return null;
+        var s=QueueProgress.Str(data,name);
+        return string.IsNullOrWhiteSpace(s)||s=="null"||s=="—"?null:s.Trim();
+    }
+    private static string? Artists(JsonElement data)
+    {
+        if(data.ValueKind!=JsonValueKind.Object||!data.TryGetProperty("artists",out var values)||values.ValueKind!=JsonValueKind.Array)return null;
+        string result=string.Join(", ",values.EnumerateArray().Where(v=>v.ValueKind==JsonValueKind.String)
+            .Select(v=>v.GetString()?.Trim()).Where(v=>!string.IsNullOrWhiteSpace(v)));
+        return result.Length==0?null:result;
+    }
+    internal static AudioMetadata FromWeb(JsonElement data,string fallbackTitle,string? fallbackChannel=null)
+    {
+        string raw=Field(data,"title")??fallbackTitle;
+        string? artist=Field(data,"artist")??Artists(data)??Field(data,"creator");
+        string? title=Field(data,"track");
+        // Conventional "Artist - Title" is a better fallback than a label/uploader.
+        var split=Regex.Split(raw,@"\s+[-–—]\s+",RegexOptions.None,TimeSpan.FromMilliseconds(100));
+        if(artist==null && split.Length>=2 && split[0].Trim().Length>0 && split[1].Trim().Length>0)
+        {
+            artist=split[0].Trim();
+            title??=string.Join(" - ",split.Skip(1)).Trim();
+        }
+        artist??=Field(data,"channel")??Field(data,"uploader")??fallbackChannel;
+        if(!string.IsNullOrWhiteSpace(artist))
+            artist=Regex.Replace(artist.Trim(),@"\s+-\s+Topic$","",RegexOptions.IgnoreCase);
+        artist=string.IsNullOrWhiteSpace(artist)||artist=="—"?"Bilinmeyen sanatçı":artist;
+        title??=raw;
+        if(title.StartsWith(artist+" - ",StringComparison.OrdinalIgnoreCase))
+            title=title[(artist.Length+3)..].Trim();
+        return new AudioMetadata(artist,string.IsNullOrWhiteSpace(title)?raw:title,raw,Field(data,"album"));
+    }
+    internal static AudioMetadata FromSpotify(JsonElement data,string fallback)
+    {
+        string title=Field(data,"name")??fallback;
+        string artist=Artists(data)??Field(data,"artist")??"Bilinmeyen sanatçı";
+        return new(artist,title,artist+" - "+title,Field(data,"album_name"));
+    }
+    internal string FileName(AudioNaming naming,string extension)
+    {
+        string stem=naming switch {AudioNaming.TitleArtist=>Title+" - "+Artist,AudioNaming.TitleOnly=>Title,
+            AudioNaming.SourceTitle=>SourceTitle,_=>Artist+" - "+Title};
+        var invalid=Path.GetInvalidFileNameChars();
+        stem=new string(stem.Select(c=>invalid.Contains(c)||char.IsControl(c)?'_':c).ToArray()).Trim(' ','.');
+        if(stem.Length>160){stem=stem[..160];if(char.IsHighSurrogate(stem[^1]))stem=stem[..^1];stem=stem.TrimEnd(' ','.');}
+        if(string.IsNullOrWhiteSpace(stem))stem="Parça";
+        if(Regex.IsMatch(stem,@"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)",RegexOptions.IgnoreCase))stem="_"+stem;
+        return stem+extension;
+    }
+    internal static string? YoutubeId(string url)
+    {
+        if(!Engine.IsYoutubeVideo(url))return null;
+        var u=new Uri(url);
+        if(u.Host=="youtu.be"||u.AbsolutePath.StartsWith("/shorts/",StringComparison.Ordinal))
+            return u.AbsolutePath.TrimEnd('/').Split('/').Last();
+        var m=Regex.Match(u.Query,@"(?:\?|&)v=([A-Za-z0-9_-]{11})(?:&|$)");
+        return m.Success?m.Groups[1].Value:null;
+    }
+    internal static string? CoverUrl(string url,JsonElement downloaded)
+    {
+        string? id=YoutubeId(url);
+        // Never embed another video's artwork when the extractor reports a different ID.
+        return id!=null && Field(downloaded,"id")==id?"https://i.ytimg.com/vi/"+id+"/hqdefault.jpg":null;
+    }
+    internal List<string> TagArgs(string input,string output,string? cover)
+    {
+        var args=new List<string>{"-hide_banner","-nostdin","-v","error","-n","-i",input};
+        if(cover!=null)args.AddRange(new[]{"-i",cover});
+        // Discard all inherited picture streams and tags. Only this track's artwork is mapped.
+        args.AddRange(new[]{"-map","0:a:0","-map_metadata","-1","-map_chapters","-1","-c:a","copy"});
+        if(cover!=null)args.AddRange(new[]{"-map","1:v:0","-c:v","mjpeg","-disposition:v:0","attached_pic",
+            "-metadata:s:v:0","title=Album cover","-metadata:s:v:0","comment=Cover (Front)"});
+        args.AddRange(new[]{"-metadata","title="+Title,"-metadata","artist="+Artist});
+        if(Album!=null)args.AddRange(new[]{"-metadata","album="+Album});
+        if(Path.GetExtension(output).Equals(".mp3",StringComparison.OrdinalIgnoreCase))
+            args.AddRange(new[]{"-id3v2_version","3"});
+        args.Add(output);return args;
+    }
+}

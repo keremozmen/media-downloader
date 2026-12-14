@@ -1,6 +1,6 @@
 # Media Downloader
 
-**Windows v1.3.0 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
+**Windows v1.4.0 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
 
 Yerel medya indirme ve dönüştürme uygulaması. .NET 10 WPF / Microsoft Fluent arayüzü, açık/koyu tema ve canlı işlem kuyruğu.
 
@@ -25,6 +25,12 @@ Sürüm sayfasındaki **MediaDownloader.exe** dosyasını indirip çalıştır. 
 ## Windows: Şarkı araması ve çoklu seçim
 
 Ana pencerenin üstünde şarkı veya sanatçı adını yaz ve Enter'a bas. YouTube'dan en fazla 15 sonuç; video küçük resmi, kanal ve süre gösterilir. Birden fazla parçayı işaretle, **Seçilenleri kuyruğa ekle** düğmesine bas. Mevcut ses formatı, kalite ve klasör kullanılır (video seçiliyse MP3'e geçilir). İndirme ayrı Başlat düğmesiyle başlar. Sonuçlar gizlenip tekrar açılabilir. Arama oturum bilgisi kullanmaz; küçük resimler YouTube'dan alınır ve albüm kapağı olmak zorunda değildir. Yalnızca indirme hakkınız olan içeriklerde kullanın. Yeni web ses dosyaları video kimliği olmadan kaydedilir; aynı isim varsa numara eklenir. Tekrar indirilen aynı kaynak yeni bir numaralı dosya oluşturabilir. Mevcut dosyaların adlarını temizle düğmesi eski Spotify öneklerini ve web video kimliği son eklerini kaldırabilir; ses verisini değiştirmez. Deezer doğrudan ses aktarımı bu sürümde yoktur.
+
+## Ses isimlendirmesi ve kapaklar (Windows)
+
+Çıktı ayarlarında **Ses dosyası isimlendirme**: Sanatçı - Şarkı (varsayılan), Şarkı - Sanatçı, Yalnızca şarkı adı veya Kaynağın orijinal başlığı. Tercih uygulama verisinde saklanır, kuyruğa ekleme anında her işe uygulanır. Yeni Spotify dosyaları da seçilen adı alır; daha önce indekslenen dosyalar yeniden adlandırılmaz. Video adları değişmez.
+
+YouTube/web sesleri için motorun gerçek parça/sanatçı metadata bilgisi önceliklidir; yoksa başlık ayrıştırılır, en son kanal/yükleyici adı kullanılır. Bu tahmin her zaman gerçek sanatçı değildir. MP3, M4A ve FLAC için YouTube kapak görseli yalnızca indirilen video kimliğiyle eşleşiyorsa alınır. FFmpeg, önceki görsel akışlarını kaldırıp bu parçaya ait görseli ve etiketleri ekler; ses yeniden kodlanmaz. Kapak alınamazsa başka şarkının görseli kullanılmaz. WAV/OPUS için kapak gömme yoktur. Eski MP3 dosyaları otomatik onarılmaz; gerekirse yeniden indirilir. YouTube küçük resmi gerçek albüm kapağı olmayabilir.
 
 ## Özellikler (Windows)
 

@@ -1,5 +1,11 @@
 # Sürüm geçmişi
 
+## v1.4.0 — Ses metadata ve isimlendirme
+- Parçaya özel kapak, sanatçı ve başlık etiketleri; eski görsel akışları taşınmaz.
+- Dört kalıcı dosya isimlendirme seçeneği; yeni web ve Spotify seslerine uygulanır.
+- Kimlik uyuşmazlığında veya kapak hatasında başka parçanın kapağı kullanılmaz; mevcut ses yeniden kodlanmadan etiketlenir.
+- Çevrimdışı metadata, isimlendirme ve kapak kimliği testleri. macOS değişmedi.
+
 ## v1.3.0 — Ana pencerede şarkı arama
 - Üst arama çubuğu, YouTube küçük resimleri ve çoklu işaretleme ile kuyruğa ekleme.
 - Ayrı hak onay kutusu yerine sabit yetkili kullanım bilgisi.

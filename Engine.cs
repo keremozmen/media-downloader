@@ -24,7 +24,7 @@ internal static class Engine
     }
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.3.0");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.4.0");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
     internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV" or "AVI" or "MPG";
@@ -62,7 +62,8 @@ internal static class Engine
         }
         else
         {
-            a.AddRange(new[] {"-f","bestaudio/best","-x","--audio-format",f});
+            a.AddRange(new[] {"-f","bestaudio/best","-x","--audio-format",f,
+                "--print","before_dl:BOXY_AUDIO_META "+AudioMetadata.PrintTemplate});
             if (f is not ("wav" or "flac")) a.AddRange(new[] {"--audio-quality", q == "En iyi" ? "0" : q.Replace(" kbps","K")});
         }
         if(job.CookieFile!=null && IsYoutubeVideo(job.Url)){a.Add("--cookies");a.Add(job.CookieFile);}
@@ -234,11 +235,34 @@ internal static class Engine
         try
         {
             var single=new Job(url,job.Format,job.Quality,stage,false){CookieFile=job.CookieFile};
-            string source=await DownloadWebFileAsync(single,log,token,false);
+            JsonElement metadata=default;
+            string source=await DownloadWebFileAsync(single,log,token,false,value=>metadata=value);
             if(!string.Equals(Path.GetDirectoryName(source),Path.GetFullPath(stage),StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Motor beklenmeyen bir dosya konumu bildirdi.");
             if(!await ProbeAudioAsync(source,log,token))throw new IOException("Ses dosyası doğrulanamadı.");
-            string dest=WebAudioNames.MoveUnique(source,job.Folder,Path.GetFileName(source));
+            var hint=job.SearchMetadata?.Url==url?job.SearchMetadata:null;
+            var tags=AudioMetadata.FromWeb(metadata,hint?.Title??Path.GetFileNameWithoutExtension(source),hint?.Channel);
+            string extension=Path.GetExtension(source);
+            string? cover=job.Format is "MP3" or "M4A" or "FLAC"?
+                await TryWebCoverAsync(AudioMetadata.CoverUrl(url,metadata),stage,log,token):null;
+            string tagged=Path.Combine(stage,"tagged-"+Guid.NewGuid().ToString("N")+extension);
+            try
+            {
+                await RunProcessAsync(Path.Combine(Tools,"ffmpeg.exe"),tags.TagArgs(source,tagged,cover),stage,
+                    line=>log("[Etiket] "+line),token,TimeSpan.FromMinutes(1));
+            }
+            catch(OperationCanceledException){throw;}
+            catch(Exception) when(cover!=null)
+            {
+                log("Bu parçanın kapağı gömülemedi; başka bir kapak kullanılmadan etiketleniyor.");
+                File.Delete(tagged);
+                await RunProcessAsync(Path.Combine(Tools,"ffmpeg.exe"),tags.TagArgs(source,tagged,null),stage,
+                    line=>log("[Etiket] "+line),token,TimeSpan.FromMinutes(1));
+            }
+            if(!await ProbeAudioAsync(tagged,log,token))throw new IOException("Etiketlenen ses dosyası doğrulanamadı.");
+            string dest=WebAudioNames.MoveUnique(tagged,job.Folder,tags.FileName(job.Naming,extension));
+            File.Delete(source);
+            if(cover!=null)File.Delete(cover);
             log("Dosya kaydedildi: "+Path.GetFileName(dest));
         }
         finally
@@ -251,7 +275,33 @@ internal static class Engine
             catch{}
         }
     }
-    private static async Task<string> DownloadWebFileAsync(Job single,Action<string> log,CancellationToken token,bool intermediate)
+    private static async Task<string?> TryWebCoverAsync(string? url,string stage,Action<string> log,CancellationToken token)
+    {
+        if(url==null)return null;
+        try
+        {
+            using var limit=CancellationTokenSource.CreateLinkedTokenSource(token);
+            limit.CancelAfter(TimeSpan.FromSeconds(15));
+            using var response=await Http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,limit.Token);
+            response.EnsureSuccessStatusCode();
+            if(response.Content.Headers.ContentLength is > 4_000_000)return null;
+            using var stream=await response.Content.ReadAsStreamAsync(limit.Token);
+            using var image=new MemoryStream();
+            byte[] buffer=new byte[32768];int n;
+            while((n=await stream.ReadAsync(buffer.AsMemory(),limit.Token))>0)
+            {
+                if(image.Length+n>4_000_000)return null;
+                image.Write(buffer,0,n);
+            }
+            byte[] bytes=image.ToArray();
+            if(bytes.Length<4||bytes[0]!=0xff||bytes[1]!=0xd8||bytes[2]!=0xff)return null;
+            string path=Path.Combine(stage,"cover-"+Guid.NewGuid().ToString("N")+".jpg");
+            await File.WriteAllBytesAsync(path,bytes,limit.Token);return path;
+        }
+        catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
+        catch(Exception){log("Bu parçaya ait kapak alınamadı; kapaksız kaydedilecek.");return null;}
+    }
+    private static async Task<string> DownloadWebFileAsync(Job single,Action<string> log,CancellationToken token,bool intermediate,Action<JsonElement>? onMetadata=null)
     {
             string exe=Path.Combine(Tools,"yt-dlp.exe");
             var (_,args)=Command(single);
@@ -267,6 +317,13 @@ internal static class Engine
             try
             {
                 await RunProcessAsync(exe,args,single.Folder,line=>{
+                    if(line.StartsWith("BOXY_AUDIO_META ",StringComparison.Ordinal))
+                    {
+                        if(onMetadata!=null)
+                            try{using var meta=JsonDocument.Parse(line["BOXY_AUDIO_META ".Length..]);onMetadata(meta.RootElement.Clone());}
+                            catch(JsonException){}
+                        return;
+                    }
                     if(line.StartsWith("BOXY_FILE ",StringComparison.Ordinal))
                     { try { path=JsonSerializer.Deserialize<string>(line[10..]); } catch(JsonException){} return; }
                     reason=ErrorReason(line)??reason;
@@ -683,7 +740,7 @@ internal static class Engine
     {
         Validate(job);
         using var names=new SpotifyFiles(job.Folder,"."+job.Format.ToLowerInvariant(),log);
-        job=new Job(job.Url,job.Format,job.Quality,names.Stage,job.Playlist,job.Video,job.ManualSource){CookieFile=job.CookieFile};
+        job=new Job(job.Url,job.Format,job.Quality,names.Stage,job.Playlist,job.Video,job.ManualSource){CookieFile=job.CookieFile,Naming=job.Naming};
         string exe=Path.Combine(Tools,"spotdl.exe");
         string temp=Path.Combine(Root,"metadata-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
@@ -821,7 +878,14 @@ internal static class Engine
             }
             foreach(string id in verified.Where(p=>p.Value).Select(p=>p.Key).Concat(recovered).Distinct(StringComparer.Ordinal).ToArray())
             {
-                try{names.PublishVerified(id,extension);}
+                try
+                {
+                    var track=tracks.FirstOrDefault(t=>t.ValueKind==JsonValueKind.Object&&
+                        (SpotifyId(QueueProgress.Str(t,"song_id"))??SpotifyId(QueueProgress.Str(t,"url")))==id);
+                    string? name=track.ValueKind==JsonValueKind.Object?AudioMetadata.FromSpotify(track,"Parça").FileName(job.Naming,extension):null;
+                    // Keep the historical spotDL name for the default pattern and existing aliases.
+                    names.PublishVerified(id,extension,job.Naming==AudioNaming.ArtistTitle?null:name);
+                }
                 catch(Exception ex)
                 {
                     recovered.Remove(id);verified[id]=false;

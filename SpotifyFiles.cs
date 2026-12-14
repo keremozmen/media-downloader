@@ -46,9 +46,9 @@ internal sealed class SpotifyFiles:IDisposable
         try{File.WriteAllText(tmp,JsonSerializer.Serialize(entries));File.Move(tmp,index,true);}
         finally{try{File.Delete(tmp);}catch{}}
     }
-    private static string Promote(string source,string originalName,string folder,string index,Dictionary<string,string> entries)
+    private static string Promote(string source,string originalName,string folder,string index,Dictionary<string,string> entries,string? preferredName=null)
     {
-        string clean=CleanName(originalName)??throw new IOException("Parça kimliği bulunamadı.");
+        string clean=preferredName??CleanName(originalName)??throw new IOException("Parça kimliği bulunamadı.");
         if(!IsName(clean))throw new IOException("Geçersiz dosya adı.");
         string dest=Path.Combine(folder,clean),stem=Path.GetFileNameWithoutExtension(clean),ext=Path.GetExtension(clean);
         int n=2;
@@ -110,7 +110,7 @@ internal sealed class SpotifyFiles:IDisposable
         }
         catch{Dispose();throw;}
     }
-    internal void PublishVerified(string id,string extension)
+    internal void PublishVerified(string id,string extension,string? preferredName=null)
     {
         var matches=Directory.EnumerateFiles(Stage).Where(p=>Path.GetFileName(p).StartsWith("["+id+"] ",StringComparison.Ordinal)
             &&Path.GetExtension(p).Equals(extension,StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -128,7 +128,7 @@ internal sealed class SpotifyFiles:IDisposable
         }
         else
         {
-            string dest=Promote(staged,name,folder,index,entries);
+            string dest=Promote(staged,name,folder,index,entries,preferredName);
             log("Dosya kaydedildi: "+Path.GetFileName(dest));
         }
     }
