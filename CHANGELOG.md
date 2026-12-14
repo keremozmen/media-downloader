@@ -1,5 +1,11 @@
 # Sürüm geçmişi
 
+## v1.6.1 — Katalog erişimi ve yerel kapak onarımı
+- MusicBrainz 503/429 için sınırlı tekrar ve Retry-After bekleme süresi; katalog yokluğu ile servis hatası ayrı loglanır.
+- Mevcut MP3/M4A/FLAC dosyalarına yerel kapak ekleme; FFprobe kontrolü, orijinal yedeği ve yeniden kodlamadan etiketleme.
+- Yerel kapak arşivi, kesin sanatçı/başlık ve süre eşleşmesine göre sonraki web seslerinde öncelikli kullanılır.
+- Mac değişmedi.
+
 ## v1.6.0 — MusicBrainz metadata
 - Web seslerinde MusicBrainz ve Cover Art Archive 500 px ön kapak önceliği.
 - Kalıcı metadata kaynağı ayarı, varsayılan olarak YouTube kapağına geri dönülmez.

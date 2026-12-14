@@ -1,6 +1,6 @@
 # Media Downloader
 
-**Windows v1.6.0 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
+**Windows v1.6.1 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
 
 Yerel medya indirme ve dönüştürme uygulaması. .NET 10 WPF / Microsoft Fluent arayüzü, açık/koyu tema ve canlı işlem kuyruğu.
 
@@ -39,6 +39,10 @@ Yeni web sesleri için varsayılan metadata kaynağı MusicBrainz, kapak kaynağ
 Şarkı ve sanatçı eşleşmesi tam olmalı, süre mevcutsa en fazla 5 saniye farklı olabilir. Birden fazla olası kayıt varsa kaynak etiketleri korunur; birden fazla albüm varsa ve kaynak albüm belirtmemişse yanlış kapak atamamak için kapak seçilmez. Tek albüm eşleşmesinde Cover Art Archive 500 piksel ön kapak denenir. Albüm, tarih ve tekil ISRC mevcutsa eklenir. Bu eşleştirme ses parmak izi doğrulaması değildir; tüm kayıtlar katalogda bulunmaz. MusicBrainz istekleri saniyede en fazla bir olacak şekilde sıralanır; anahtar gerekmez. Aranan sanatçı ve parça adı MusicBrainz'e, eşleşen yayın kimliği kapak servisine gönderilir. Kapak görselleri kendi kullanım haklarına tabidir. Eşleşme ya da bağlantı hatası indirmeyi engellemez. Önceden oluşturulmuş dosyalar değişmez.
 
 [MusicBrainz API](https://musicbrainz.org/doc/MusicBrainz_API) · [Cover Art Archive API](https://musicbrainz.org/doc/Cover_Art_Archive/API)
+
+## Mevcut dosyaya kapak ekleme
+
+MusicBrainz 503/429 yanıtında sunucu bekleme süresine uyan en fazla bir kısa tekrar yapılır; servis uzun bekleme isterse sonraki katalog istekleri de ertelenir. Katalogda olmayan parçalar için **Kapak ekle / düzelt** ile mevcut MP3/M4A/FLAC ve kullanım hakkınız olan yerel JPG/PNG/WebP görseli seçin. FFmpeg ses akışını yeniden kodlamadan kapağı gömer, FFprobe doğrular ve orijinal dosyanın .bak yedeği korunur. Geçerli sanatçı, başlık ve süre etiketleri bulunan parçalar için kapak yerel uygulama verisinde saklanır. Gelecekte sanatçı/başlık, süre (±3 saniye) ve varsa albüm eşleşirse bu kapak önce kullanılır. Arşiv yalnızca bilgisayarınızda tutulur; otomatik çevrimiçi eşleşme her şarkıda garanti değildir.
 
 ## Windows arayüzü
 

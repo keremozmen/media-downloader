@@ -305,6 +305,26 @@ public partial class MainWindow : Window
         if (Directory.Exists(Folder.Text)) dialog.InitialDirectory = Folder.Text;
         if (dialog.ShowDialog(this) == true) { Folder.Text = dialog.FolderName; SaveFolder(); }
     }
+    private async void RepairCover(object sender,RoutedEventArgs e)
+    {
+        if(active!=null)return;
+        var audio=new OpenFileDialog{Title="Kapak eklenecek ses dosyası",Filter="Ses dosyaları (*.mp3;*.m4a;*.flac)|*.mp3;*.m4a;*.flac"};
+        try{if(Directory.Exists(Folder.Text))audio.InitialDirectory=Folder.Text;}catch{}
+        if(audio.ShowDialog(this)!=true)return;
+        var image=new OpenFileDialog{Title="Kullanım hakkın olan albüm kapağını seç",Filter="Görseller (*.jpg;*.jpeg;*.png;*.webp)|*.jpg;*.jpeg;*.png;*.webp"};
+        if(image.ShowDialog(this)!=true)return;
+        using var cts=new CancellationTokenSource();active=cts;Busy(true);
+        StatusText.Text="Kapak ekleniyor…";
+        try
+        {
+            await Engine.RepairCoverAsync(audio.FileName,image.FileName,EngineLog,cts.Token);
+            StatusText.Text="Kapak güncellendi.";
+            MessageBox.Show(this,"Kapak doğrulandı. Ses yeniden kodlanmadı. Orijinal dosyanın .bak yedeği aynı klasörde saklandı.","Kapak",MessageBoxButton.OK,MessageBoxImage.Information);
+        }
+        catch(OperationCanceledException){StatusText.Text="İşlem durduruldu.";}
+        catch(Exception ex){Report(ex.Message);MessageBox.Show(this,ex.Message,"Kapak eklenemedi",MessageBoxButton.OK,MessageBoxImage.Warning);}
+        finally{active=null;Busy(false);}
+    }
     private void CleanExistingNames(object sender,RoutedEventArgs e)
     {
         if(active!=null){MessageBox.Show(this,"Önce çalışan işlemi durdur.");return;}
@@ -650,6 +670,16 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("MusicBrainz eşleştirme testi başarısız.");
             var ambiguous=MusicBrainzMetadata.Select(catalogJson.Replace("\"status\":\"Official\",\"date\":\"2026-01-01\"}","\"status\":\"Official\",\"date\":\"2026-01-01\"},{\"id\":\"33333333-3333-4333-8333-333333333333\",\"title\":\"Another Album\",\"status\":\"Official\"}"),original,180);
             if(ambiguous==null||ambiguous.Covers.Count!=0)throw new InvalidOperationException("Belirsiz albüm kapağı seçildi.");
+            var artIdentity=new ArtworkIdentity("Artist","Track","Album",180);
+            string artRoot=Path.Combine(folder,"artwork-test");
+            string artFile=Path.Combine(folder,"artwork-test.jpg");
+            File.WriteAllText(artFile,"offline artwork fixture");
+            LocalArtwork.Remember(artIdentity,artFile,artRoot);
+            if(LocalArtwork.Find(artIdentity with {Seconds=181},artRoot)==null||
+                LocalArtwork.Find(artIdentity with {Seconds=190},artRoot)!=null||
+                LocalArtwork.Find(artIdentity with {Title="Other"},artRoot)!=null||
+                LocalArtwork.Find(artIdentity with {Album="Other Album"},artRoot)!=null)
+                throw new InvalidOperationException("Yerel kapak eşleşme testi başarısız.");
             MetadataPicker.SelectedIndex=1;
             if(SelectedMetadata!=MetadataSource.MusicBrainzThenYoutube)throw new InvalidOperationException("Metadata kaynağı seçimi yanlış.");
             MetadataPicker.SelectedIndex=0;
@@ -706,7 +736,7 @@ public partial class MainWindow : Window
     private void Busy(bool state)
     {
         AddButton.IsEnabled = RemoveButton.IsEnabled = ClearButton.IsEnabled = UpdateButton.IsEnabled = SongSearchButton.IsEnabled = !state;
-        SongQuery.IsEnabled=!state;SongResults.IsEnabled=!state;RefreshSongSelection();
+        SongQuery.IsEnabled=!state;SongResults.IsEnabled=!state;RepairCoverButton.IsEnabled=!state;RefreshSongSelection();
         StopButton.IsEnabled = state;
         RefreshQueue();
     }

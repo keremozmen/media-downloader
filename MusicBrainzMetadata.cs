@@ -21,7 +21,7 @@ internal static class MusicBrainzMetadata
     private static DateTime nextRequest=DateTime.MinValue;
     static MusicBrainzMetadata()
     {
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.6.0 (+https://github.com/keremozmen/media-downloader)");
+        Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.6.1 (+https://github.com/keremozmen/media-downloader)");
         Http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
     }
     private static string? S(JsonElement e,string key)=>e.ValueKind==JsonValueKind.Object?QueueProgress.Str(e,key):null;
@@ -83,14 +83,34 @@ internal static class MusicBrainzMetadata
         await Gate.WaitAsync(token);
         try
         {
-            var wait=nextRequest-DateTime.UtcNow;
-            if(wait>TimeSpan.Zero)await Task.Delay(wait,token);
-            nextRequest=DateTime.UtcNow.AddMilliseconds(1100);
             string query="recording:"+Quote(tags.Title)+" AND artist:"+Quote(tags.Artist);
-            using var response=await Http.GetAsync("https://musicbrainz.org/ws/2/recording/?query="+Uri.EscapeDataString(query)+"&fmt=json&limit=25",token);
-            response.EnsureSuccessStatusCode();
-            string json=await response.Content.ReadAsStringAsync(token);
-            return Select(json,tags,seconds);
+            string endpoint="https://musicbrainz.org/ws/2/recording/?query="+Uri.EscapeDataString(query)+"&fmt=json&limit=25";
+            for(int attempt=0;attempt<2;attempt++)
+            {
+                var wait=nextRequest-DateTime.UtcNow;
+                if(wait>TimeSpan.FromSeconds(10)){log("MusicBrainz bekleme sınırı etkin; katalog isteği atlandı.");return null;}
+                if(wait>TimeSpan.Zero)await Task.Delay(wait,token);
+                nextRequest=DateTime.UtcNow.AddMilliseconds(1100);
+                using var response=await Http.GetAsync(endpoint,token);
+                if((int)response.StatusCode is 429 or 503)
+                {
+                    var retry=response.Headers.RetryAfter;
+                    var delay=retry?.Delta??(retry?.Date is DateTimeOffset date?date-DateTimeOffset.UtcNow:TimeSpan.FromSeconds(5));
+                    if(delay<TimeSpan.FromSeconds(5))delay=TimeSpan.FromSeconds(5);
+                    // Respect service backoff across subsequent tracks; never shorten Retry-After.
+                    nextRequest=DateTime.UtcNow+delay;
+                    log("MusicBrainz HTTP "+(int)response.StatusCode+"; servis geçici olarak kullanılamıyor.");
+                    if(attempt==0&&delay<=TimeSpan.FromSeconds(10))continue;
+                    return null;
+                }
+                response.EnsureSuccessStatusCode();
+                string json=await response.Content.ReadAsStringAsync(token);
+                var match=Select(json,tags,seconds);
+                if(match==null)log("MusicBrainz: katalogda kesin kayıt eşleşmesi yok.");
+                else if(match.Covers.Count==0)log("MusicBrainz: kesin albüm kapağı seçilemedi.");
+                return match;
+            }
+            return null;
         }
         catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
         catch(Exception ex){log("MusicBrainz erişilemedi: "+ex.Message);return null;}

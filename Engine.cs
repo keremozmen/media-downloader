@@ -24,7 +24,7 @@ internal static class Engine
     }
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.6.0");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.6.1");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
     internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV" or "AVI" or "MPG";
@@ -245,7 +245,19 @@ internal static class Engine
             string extension=Path.GetExtension(source);
             bool supportsCover=job.Format is "MP3" or "M4A" or "FLAC";
             string? cover=null;
-            if(job.Metadata!=MetadataSource.YoutubeOnly)
+            string? cached=null;
+            if(supportsCover)
+            {
+                var identity=await ReadArtworkIdentityAsync(source,tags,token);
+                cached=LocalArtwork.Find(identity);
+                if(cached!=null)
+                {
+                    cover=Path.Combine(stage,"local-cover-"+Guid.NewGuid().ToString("N")+".jpg");
+                    File.Copy(cached,cover);
+                    log("Yerel albüm kapağı eşleşti.");
+                }
+            }
+            if(job.Metadata!=MetadataSource.YoutubeOnly&&cover==null)
             {
                 double? seconds=metadata.ValueKind==JsonValueKind.Object&&
                     double.TryParse(QueueProgress.Str(metadata,"duration"),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double duration)&&
@@ -258,10 +270,11 @@ internal static class Engine
                     log("MusicBrainz: kayıt eşleşti.");
                     if(supportsCover)cover=await TryWebCoverAsync(match.Covers,stage,log,token);
                 }
-                else log("MusicBrainz: kesin eşleşme yok; kaynak etiketleri korunuyor.");
+                else log("Katalog etiketi alınamadı; kaynak etiketleri korunuyor.");
             }
             if(supportsCover&&cover==null&&job.Metadata!=MetadataSource.MusicBrainzOnly)
                 cover=await TryWebCoverAsync(AudioMetadata.CoverCandidates(url,metadata),stage,log,token);
+            if(supportsCover&&cover==null)log("Albüm kapağı bulunamadı. Mevcut dosyaya Kapak ekle / düzelt ile kendi görselini ekleyebilirsin.");
             string tagged=Path.Combine(stage,"tagged-"+Guid.NewGuid().ToString("N")+extension);
             try
             {
@@ -297,6 +310,63 @@ internal static class Engine
             }
             catch{}
         }
+    }
+    private static async Task<ArtworkIdentity> ReadArtworkIdentityAsync(string path,AudioMetadata? known,CancellationToken token)
+    {
+        string json="";
+        await RunProcessAsync(Path.Combine(Tools,"ffprobe.exe"),new[]{"-v","error","-show_entries","format=duration:format_tags=artist,title,album","-of","json",path},
+            Path.GetDirectoryName(path)!,line=>json+=line,token,TimeSpan.FromSeconds(20));
+        using var doc=JsonDocument.Parse(json);
+        var format=doc.RootElement.GetProperty("format");
+        double.TryParse(QueueProgress.Str(format,"duration"),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double seconds);
+        string? ReadTag(string name)
+        {
+            if(!format.TryGetProperty("tags",out var tags)||tags.ValueKind!=JsonValueKind.Object)return null;
+            foreach(var pair in tags.EnumerateObject())
+                if(pair.Name.Equals(name,StringComparison.OrdinalIgnoreCase)&&pair.Value.ValueKind==JsonValueKind.String)
+                    return pair.Value.GetString();
+            return null;
+        }
+        return new ArtworkIdentity(known?.Artist??ReadTag("artist")??"",known?.Title??ReadTag("title")??"",
+            known?.Album??ReadTag("album"),seconds);
+    }
+    internal static async Task RepairCoverAsync(string audio,string image,Action<string> log,CancellationToken token)
+    {
+        audio=Path.GetFullPath(audio);image=Path.GetFullPath(image);
+        string ext=Path.GetExtension(audio).ToLowerInvariant();
+        if(ext is not (".mp3" or ".m4a" or ".flac")||!File.Exists(audio))throw new IOException("MP3, M4A veya FLAC dosyası seç.");
+        if(!File.Exists(image)||new FileInfo(image).Length>25_000_000)throw new IOException("En fazla 25 MB boyutunda bir görsel seç.");
+        await InstallAsync(false,log,token);
+        string folder=Path.GetDirectoryName(audio)!;
+        string stage=Path.Combine(folder,".cover-repair-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(stage);
+        try
+        {
+            var identity=await ReadArtworkIdentityAsync(audio,null,token);
+            string cover=Path.Combine(stage,"cover.jpg"), output=Path.Combine(stage,"tagged"+ext);
+            // Convert the chosen artwork to a single bounded JPEG and preserve the audio stream.
+            await RunProcessAsync(Path.Combine(Tools,"ffmpeg.exe"),new[]{"-hide_banner","-nostdin","-v","error","-n","-i",image,
+                "-map","0:v:0","-frames:v","1","-vf","scale=1200:1200:force_original_aspect_ratio=decrease",
+                "-c:v","mjpeg","-update","1",cover},stage,log,token,TimeSpan.FromSeconds(30));
+            var args=new List<string>{"-hide_banner","-nostdin","-v","error","-n","-i",audio,"-i",cover,
+                "-map","0:a:0","-map","1:v:0","-c:a","copy","-c:v","mjpeg","-disposition:v:0","attached_pic",
+                "-map_metadata","0","-map_chapters","0","-metadata:s:v:0","title=Album cover","-metadata:s:v:0","comment=Cover (Front)"};
+            if(ext==".mp3")args.AddRange(new[]{"-id3v2_version","3"});
+            args.Add(output);
+            await RunProcessAsync(Path.Combine(Tools,"ffmpeg.exe"),args,stage,log,token,TimeSpan.FromMinutes(2));
+            if(!await ProbeAudioAsync(output,log,token)||!await ProbeCoverAsync(output,log,token))
+                throw new IOException("Ses veya kapak doğrulanamadı; orijinal dosyaya dokunulmadı.");
+            token.ThrowIfCancellationRequested();
+            string backup=audio+".cover-backup-"+Guid.NewGuid().ToString("N")+".bak";
+            File.Replace(output,audio,backup);
+            log("Kapak doğrulandı ve mevcut dosyaya eklendi. Orijinal yedek: "+Path.GetFileName(backup));
+            if(identity.Valid)
+            {
+                try{LocalArtwork.Remember(identity,cover);log("Kapak, eşleşen gelecekteki dosyalar için yerelde saklandı.");}
+                catch(Exception ex){log("Kapak kaydedildi ancak yerel arşive eklenemedi: "+ex.Message);}
+            }
+        }
+        finally{try{Directory.Delete(stage,true);}catch{}}
     }
     private static async Task<bool> ProbeCoverAsync(string path,Action<string> log,CancellationToken token)
     {
