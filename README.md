@@ -1,6 +1,6 @@
 # Media Downloader
 
-**Windows v1.4.0 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
+**Windows v1.5.0 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
 
 Yerel medya indirme ve dönüştürme uygulaması. .NET 10 WPF / Microsoft Fluent arayüzü, açık/koyu tema ve canlı işlem kuyruğu.
 
@@ -30,7 +30,11 @@ Ana pencerenin üstünde şarkı veya sanatçı adını yaz ve Enter'a bas. YouT
 
 Çıktı ayarlarında **Ses dosyası isimlendirme**: Sanatçı - Şarkı (varsayılan), Şarkı - Sanatçı, Yalnızca şarkı adı veya Kaynağın orijinal başlığı. Tercih uygulama verisinde saklanır, kuyruğa ekleme anında her işe uygulanır. Yeni Spotify dosyaları da seçilen adı alır; daha önce indekslenen dosyalar yeniden adlandırılmaz. Video adları değişmez.
 
-YouTube/web sesleri için motorun gerçek parça/sanatçı metadata bilgisi önceliklidir; yoksa başlık ayrıştırılır, en son kanal/yükleyici adı kullanılır. Bu tahmin her zaman gerçek sanatçı değildir. MP3, M4A ve FLAC için YouTube kapak görseli yalnızca indirilen video kimliğiyle eşleşiyorsa alınır. FFmpeg, önceki görsel akışlarını kaldırıp bu parçaya ait görseli ve etiketleri ekler; ses yeniden kodlanmaz. Kapak alınamazsa başka şarkının görseli kullanılmaz. WAV/OPUS için kapak gömme yoktur. Eski MP3 dosyaları otomatik onarılmaz; gerekirse yeniden indirilir. YouTube küçük resmi gerçek albüm kapağı olmayabilir.
+YouTube/web sesleri için motorun gerçek parça/sanatçı metadata bilgisi önceliklidir; yoksa başlık ayrıştırılır, en son kanal/yükleyici adı kullanılır. Bu tahmin her zaman gerçek sanatçı değildir. MP3, M4A ve FLAC için seçilen video kimliğinden arama ekranındaki küçük resim ve alternatif boyutlar denenir. Motor farklı kimlik bildirirse kapak kullanılmaz; kimlik bilgisi eksikse tek video bağlantısı esas alınır. FFprobe ile gömülü görsel doğrulanır. FFmpeg, önceki görsel akışlarını kaldırıp bu parçaya ait görseli ve etiketleri ekler; ses yeniden kodlanmaz. Kapak alınamazsa başka şarkının görseli kullanılmaz. WAV/OPUS için kapak gömme yoktur. Eski MP3 dosyaları otomatik onarılmaz; gerekirse yeniden indirilir. YouTube küçük resmi gerçek albüm kapağı olmayabilir.
+
+## Windows arayüzü
+
+Seçilen şarkılar kuyruğa eklenince arama sonuçları kapanır. Sonuçlar düğmesiyle yeniden açılır. Kuyrukta başlık, format, durum ve tek ilerleme çubuğu gösterilir; ayrıntılı işlem günlüğü başlangıçta kapalıdır, tıklayarak açılır.
 
 ## Özellikler (Windows)
 

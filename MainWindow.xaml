@@ -31,7 +31,7 @@
     <Image Source="Assets/MediaDownloader.ico" Width="54" Height="54" Margin="0,0,13,0" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Media Downloader logosu"/>
     <StackPanel>
      <TextBlock Text="Media Downloader" FontWeight="SemiBold" FontSize="27"/>
-     <TextBlock Text="MEDYA İNDİRME MERKEZİ  ·  v1.4.0" Style="{StaticResource Muted}"/>
+     <TextBlock Text="MEDYA İNDİRME MERKEZİ  ·  v1.5.0" Style="{StaticResource Muted}"/>
     </StackPanel>
    </StackPanel>
    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -206,11 +206,11 @@
     </StackPanel>
    </ScrollViewer>
    <Grid Grid.Column="2">
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="140"/></Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <Grid Margin="0,0,0,12">
      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <TextBlock Text="İndirme kuyruğu" FontSize="24" FontWeight="SemiBold"/>
-     <TextBlock x:Name="QueueCount" Text="0 öğe" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource Muted}"/>
+     <TextBlock x:Name="QueueCount" Text="" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource Muted}"/>
     </Grid>
     <Border Grid.Row="1" Style="{StaticResource Card}" Padding="12">
      <Grid>
@@ -218,32 +218,20 @@
       <ListBox x:Name="QueueList" BorderThickness="0" Background="Transparent" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="İndirme kuyruğu">
        <ListBox.ItemTemplate>
         <DataTemplate>
-         <Border Padding="13" Margin="0,3" CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+         <Border Padding="10,8" Margin="0,2" CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
           <StackPanel>
            <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding CollectionTitle, Mode=OneWay}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding CollectionTitle, Mode=OneWay}" Margin="0,0,10,0"/>
-            <Border Grid.Column="1" CornerRadius="5" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" Padding="8,4">
-             <TextBlock Text="{Binding Status, Mode=OneWay}" FontSize="12"/>
-            </Border>
+            <TextBlock Text="{Binding CollectionTitle, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Url, Mode=OneWay}" Margin="0,0,10,0"/>
+            <TextBlock Grid.Column="1" Text="{Binding Status, Mode=OneWay}" FontSize="12" VerticalAlignment="Center"/>
            </Grid>
-           <TextBlock Text="{Binding Details, Mode=OneWay}" Style="{StaticResource Muted}" Margin="0,3,0,10"/>
-           <Grid>
+           <Grid Margin="0,4,0,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding CountText, Mode=OneWay}" FontWeight="SemiBold" FontSize="12"/>
-            <TextBlock Grid.Column="1" Text="{Binding OverallText, Mode=OneWay}" FontSize="12"/>
+            <TextBlock Text="{Binding Format, Mode=OneWay}" Style="{StaticResource Muted}"/>
+            <TextBlock Grid.Column="1" Text="{Binding QueueProgressText, Mode=OneWay}" Style="{StaticResource Muted}"/>
            </Grid>
-           <ProgressBar Value="{Binding OverallProgress, Mode=OneWay}" Maximum="100" Height="5" Margin="0,5,0,12" IsIndeterminate="{Binding OverallUnknown, Mode=OneWay}"/>
-           <TextBlock Text="AKTİF PARÇA / VİDEO" Style="{StaticResource Muted}" FontSize="10"/>
-           <TextBlock Text="{Binding CurrentTitle, Mode=OneWay}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentTitle, Mode=OneWay}" Margin="0,3,0,4"/>
-           <Grid>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding TransferText, Mode=OneWay}" Style="{StaticResource Muted}" Margin="0,0,8,0"/>
-            <TextBlock Grid.Column="1" Text="{Binding CurrentPercent, Mode=OneWay}" FontWeight="SemiBold" FontSize="12"/>
-           </Grid>
-           <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="100" Height="5" Margin="0,5,0,5" IsIndeterminate="{Binding Indeterminate, Mode=OneWay}"/>
-           <Button Content="{Binding FailureButtonText, Mode=OneWay}" Click="ShowJobFailures" Visibility="{Binding HasFailures, Mode=OneWay, Converter={StaticResource FailureVisibility}}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,7,0,2" Padding="10,6"/>
-           <TextBlock Text="{Binding Url, Mode=OneWay}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Url, Mode=OneWay}" Style="{StaticResource Muted}" Margin="0,5,0,0"/>
+           <ProgressBar Value="{Binding QueueProgressValue, Mode=OneWay}" Maximum="100" Height="4" Margin="0,5,0,0" IsIndeterminate="{Binding QueueProgressUnknown, Mode=OneWay}"/>
+           <Button Content="Hataları göster" Click="ShowJobFailures" Visibility="{Binding HasFailures, Mode=OneWay, Converter={StaticResource FailureVisibility}}" HorizontalAlignment="Left" Margin="0,5,0,0" Padding="8,4"/>
           </StackPanel>
          </Border>
         </DataTemplate>
@@ -266,13 +254,13 @@
      <Button x:Name="StartButton" Content="▶  İndirmeyi başlat" Padding="14,12" FontWeight="SemiBold" Background="#1769D2" Foreground="White" Click="StartDownloads"/>
      <Button x:Name="StopButton" Grid.Column="1" Content="■  Durdur" Margin="8,0,0,0" Padding="16,12" IsEnabled="False" Click="StopDownloads"/>
     </Grid>
-    <Border Grid.Row="3" Style="{StaticResource Card}" Padding="12" Margin="0">
-     <Grid>
+    <Expander Grid.Row="3" x:Name="LogExpander" Header="İşlem günlüğü" IsExpanded="False" Padding="6" Margin="0">
+     <Grid Height="135" Margin="4,4,4,0">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-      <DockPanel Margin="0,0,0,7"><Button Content="Temizle" DockPanel.Dock="Right" Click="ClearLog" Padding="8,2"/><Button Content="Logları kopyala" DockPanel.Dock="Right" Click="CopyLog" Margin="0,0,8,0" Padding="8,2"/><TextBlock Text="İşlem günlüğü" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
+      <DockPanel Margin="0,0,0,5"><Button Content="Temizle" DockPanel.Dock="Right" Click="ClearLog" Padding="8,2"/><Button Content="Logları kopyala" DockPanel.Dock="Right" Click="CopyLog" Margin="0,0,8,0" Padding="8,2"/><TextBlock Text="Ayrıntılı kayıt" Style="{StaticResource Muted}" VerticalAlignment="Center"/></DockPanel>
       <TextBox Grid.Row="1" x:Name="Log" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="11" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="İşlem günlüğü"/>
      </Grid>
-    </Border>
+    </Expander>
    </Grid>
   </Grid>
   <Grid Grid.Row="4" Margin="0,16,0,0">

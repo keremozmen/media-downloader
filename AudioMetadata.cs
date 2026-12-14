@@ -75,8 +75,23 @@ internal sealed record AudioMetadata(string Artist,string Title,string SourceTit
     internal static string? CoverUrl(string url,JsonElement downloaded)
     {
         string? id=YoutubeId(url);
-        // Never embed another video's artwork when the extractor reports a different ID.
-        return id!=null && Field(downloaded,"id")==id?"https://i.ytimg.com/vi/"+id+"/hqdefault.jpg":null;
+        // A missing print event is not a different ID. The single-video URL
+        // still identifies the selected thumbnail; reject explicit mismatches.
+        string? reported=Field(downloaded,"id");
+        return id!=null && (reported==null||reported==id)?"https://i.ytimg.com/vi/"+id+"/hqdefault.jpg":null;
+    }
+    internal static IReadOnlyList<string> CoverCandidates(string url,JsonElement downloaded)
+    {
+        string? high=CoverUrl(url,downloaded);
+        if(high==null)return Array.Empty<string>();
+        return new[]{high.Replace("/hqdefault.jpg","/mqdefault.jpg"),high,high.Replace("/hqdefault.jpg","/default.jpg")};
+    }
+    internal static bool HasAttachedPicture(string probeJson)
+    {
+        using var doc=JsonDocument.Parse(probeJson);
+        return doc.RootElement.TryGetProperty("streams",out var streams)&&streams.ValueKind==JsonValueKind.Array&&
+            streams.EnumerateArray().Any(s=>Field(s,"codec_type")=="video"&&s.TryGetProperty("disposition",out var d)&&
+                d.TryGetProperty("attached_pic",out var v)&&v.ValueKind==JsonValueKind.Number&&v.GetInt32()==1);
     }
     internal List<string> TagArgs(string input,string output,string? cover)
     {

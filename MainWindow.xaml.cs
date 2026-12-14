@@ -340,7 +340,7 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(path);
             foreach (var job in batch) jobs.Add(job);
             SaveFolder(); Links.Clear(); RefreshQueue();
-            StatusText.Text = batch.Length + " öğe eklendi";
+            StatusText.Text = "Hazır";
         }
         catch (Exception ex)
         {
@@ -447,8 +447,11 @@ public partial class MainWindow : Window
             foreach(var job in batch)jobs.Add(job);
             foreach(var song in selected)song.IsChecked=false;
             SaveFolder();RefreshQueue();RefreshSongSelection();
-            SongSearchStatus.Text=$"{batch.Length} şarkı kuyruğa eklendi · {selected.Length-batch.Length} zaten kuyrukta.";
-            StatusText.Text=batch.Length+" şarkı kuyruğa eklendi.";
+            SongResultsPanel.Visibility=Visibility.Collapsed;
+            ToggleSearchResultsButton.Visibility=Visibility.Visible;
+            ToggleSearchResultsButton.Content="Sonuçlar";
+            SongSearchStatus.Text=batch.Length>0?"Kuyruğa eklendi.":"Seçilenler zaten kuyrukta.";
+            StatusText.Text="Hazır";
         }
         catch(Exception ex){SongSearchStatus.Text=ex.Message;Report(ex.Message);}
     }
@@ -472,18 +475,18 @@ public partial class MainWindow : Window
                 var row=QueueList.ItemContainerGenerator.ContainerFromItem(job) as DependencyObject
                     ?? throw new InvalidOperationException("Kuyruk kartı oluşturulmadı.");
                 var bars=FindProgressBars(row).ToArray();
-                if(bars.Length!=2)throw new InvalidOperationException("Kuyruk ilerleme çubukları oluşturulmadı.");
+                if(bars.Length!=1)throw new InvalidOperationException("Kuyruk tek ilerleme çubuğu oluşturulmadı.");
                 job.Total=4; job.Completed=1; job.Progress=42;
                 QueueList.UpdateLayout();
                 UpdateLayout();
-                if(Math.Abs(bars[0].Value-25)>0.01 || Math.Abs(bars[1].Value-42)>0.01)
+                if(Math.Abs(bars[0].Value-25)>0.01)
                     throw new InvalidOperationException("Kuyruk yüzdesi arayüze doğru aktarılmadı.");
                 job.CollectionTitle="Deneme playlisti";
                 job.CurrentIndex=2; job.CurrentTitle="2/4 · Deneme parçası";
                 job.Indeterminate=false;
                 SetActivity(job,2,3);
                 UpdateLayout();
-                if(ActivityBubble.Visibility!=Visibility.Visible || !ActivityHeading.Text.Contains("2/3") ||
+                if(ActivityBubble.Visibility!=Visibility.Visible || ActivityHeading.Text!="Deneme playlisti" ||
                    !ActivityDetail.Text.Contains("2/4") || !ActivityPercent.Text.Contains("42") ||
                    Math.Abs(ActivityProgress.Value-42)>0.01 || Icon==null)
                     throw new InvalidOperationException("Canlı bildirim veya uygulama ikonu doğrulanamadı.");
@@ -505,7 +508,7 @@ public partial class MainWindow : Window
             var spotTracker=new QueueProgress(spotJob);
             spotJob.ResetProgress(); SetActivity(spotJob,1,1);
             if(!spotTracker.Accept("BOXY_META {\"total\":118,\"seconds\":15}") || spotJob.Total!=118 ||
-                !spotJob.Indeterminate || !ActivityDetail.Text.Contains("118") || !ActivityDetail.Text.Contains("15 sn"))
+                !spotJob.Indeterminate || !Convert.ToString(ActivityDetail.ToolTip)!.Contains("118") || !Convert.ToString(ActivityDetail.ToolTip)!.Contains("15 sn"))
                 throw new InvalidOperationException("Spotify metadata ilerlemesi doğrulanamadı.");
             var fastArgs=Engine.FastSpotifyArgs(spotJob,"result.spotdl","errors.txt","archive.txt");
             if(fastArgs[0]!="download" || !fastArgs.Contains("%(message)a") || fastArgs.Last()!="--lyrics" ||
@@ -515,7 +518,7 @@ public partial class MainWindow : Window
             if(Engine.DecodeSpotLog(@"'Found 118 songs in D\xfc\u011f\xfcnde \U0001f483 (Playlist)'")!="Found 118 songs in Düğünde 💃 (Playlist)")
                 throw new InvalidOperationException("Spotify emoji log dönüşümü başarısız.");
             if(!spotTracker.Accept("BOXY_SP_FAST {\"total\":118,\"reported\":12,\"title\":\"Deneme\",\"current\":\"Parça\",\"stage\":\"İndiriliyor\",\"seconds\":20}") ||
-                spotJob.LiveReported!=12 || spotJob.Completed!=0 || !ActivityDetail.Text.Contains("12/118"))
+                spotJob.LiveReported!=12 || spotJob.Completed!=0 || !Convert.ToString(ActivityDetail.ToolTip)!.Contains("12/118"))
                 throw new InvalidOperationException("Spotify canlı paralel indirme sayacı doğrulanamadı.");
             if(!spotTracker.Accept("BOXY_BATCH_LIST {\"title\":\"Deneme\",\"total\":118}") || spotJob.LiveReported.HasValue)
                 throw new InvalidOperationException("Spotify doğrulama geçişi başarısız.");
@@ -580,7 +583,10 @@ public partial class MainWindow : Window
             Folder.Text=folder;MediaKind.SelectedIndex=0;FormatPicker.SelectedItem="MP3";
             int oldCount=jobs.Count;
             songResults=searchResults;searchResults[0].IsChecked=true;searchResults[1].IsChecked=true;
+            SongResultsPanel.Visibility=Visibility.Visible;
             QueueSelectedSongs(this,new RoutedEventArgs());
+            if(SongResultsPanel.Visibility!=Visibility.Collapsed||LogExpander.IsExpanded||ToggleSearchResultsButton.Content?.ToString()!="Sonuçlar")
+                throw new InvalidOperationException("Arama veya log panelinin varsayılan görünümü yanlış.");
             if(jobs.Count!=oldCount+2 || jobs.Skip(oldCount).Any(j=>j.Format!="MP3"||j.Playlist||j.Status!="Bekliyor") ||
                 searchResults.Any(r=>r.IsChecked))
                 throw new InvalidOperationException("Çoklu şarkı seçimi kuyruğa eklenemedi.");
@@ -614,6 +620,11 @@ public partial class MainWindow : Window
                     !tagArgs.Contains("-map_metadata")||noCover.Contains("1:v:0"))
                     throw new InvalidOperationException("Kapak izolasyonu veya ses etiketleme argümanları yanlış.");
             }
+            if(AudioMetadata.CoverCandidates(searchResults[0].Url,default).Count!=3||
+                AudioMetadata.CoverCandidates(searchResults[0].Url,default)[0]!=searchResults[0].ThumbnailUrl||
+                AudioMetadata.HasAttachedPicture("{\"streams\":[{\"codec_type\":\"audio\"}]}")||
+                !AudioMetadata.HasAttachedPicture("{\"streams\":[{\"codec_type\":\"video\",\"disposition\":{\"attached_pic\":1}}]}"))
+                throw new InvalidOperationException("Kapak geri dönüşü veya FFprobe doğrulaması yanlış.");
             using(var fallbackMeta=System.Text.Json.JsonDocument.Parse("{\"title\":\"Artist - Track\",\"channel\":\"Label\"}"))
                 if(AudioMetadata.FromWeb(fallbackMeta.RootElement,"fallback").FileName(AudioNaming.ArtistTitle,".mp3")!="Artist - Track.mp3")
                     throw new InvalidOperationException("Sanatçı ve başlık ayrıştırması yanlış.");
@@ -628,7 +639,7 @@ public partial class MainWindow : Window
                 if(!Engine.RetryMetadata(retryDoc.RootElement,null).Contains("\"download_url\":null"))
                     throw new InvalidOperationException("Alternatif kaynak araması için URL temizlenmedi.");
             if(!spotTracker.Accept("BOXY_SP_RETRY {\"round\":1,\"total\":118,\"verified\":98,\"remaining\":20,\"current\":\"Tekrar\"}") ||
-                spotJob.LiveReported!=98 || !ActivityDetail.Text.Contains("Tekrar 1/2"))
+                spotJob.LiveReported!=98 || !Convert.ToString(ActivityDetail.ToolTip)!.Contains("Tekrar 1/2"))
                 throw new InvalidOperationException("Tekrar ilerleme göstergesi doğrulanamadı.");
             spotJob.AddFailure("Deneme",one.Url,"Hata");
             if(!spotJob.ResolveFailure(spotJob.FailureEntries[0])||spotJob.HasFailures||spotJob.Completed!=1)
@@ -663,7 +674,7 @@ public partial class MainWindow : Window
     }
     private void RefreshQueue()
     {
-        QueueCount.Text = $"{jobs.Count} öğe · {jobs.Count(j => j.Status == "Tamamlandı")} tamamlandı";
+        QueueCount.Text = "";
         EmptyState.Visibility = jobs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         StartButton.IsEnabled = active == null && jobs.Any(j => j.Status != "Tamamlandı");
     }
@@ -706,10 +717,10 @@ public partial class MainWindow : Window
         string ordinal=job.LiveReported.HasValue
             ? $"Motor: {job.LiveReported}/{(job.Total>0?job.Total.ToString():"?")} tamamladı"
             : job.Total>0 && job.CurrentIndex>0 ? $"Parça / video {job.CurrentIndex}/{job.Total}" : "Liste bilgileri alınıyor";
-        ActivityHeading.Text=$"Kuyruk {activityPosition}/{activityTotal} · {job.CollectionTitle}";
+        ActivityHeading.Text=job.CollectionTitle;
         ActivityHeading.ToolTip=ActivityHeading.Text;
-        ActivityDetail.Text=$"{ordinal} · {job.CurrentTitle} · {job.TransferText}";
-        ActivityDetail.ToolTip=ActivityDetail.Text;
+        ActivityDetail.Text=job.Total>1?job.CurrentTitle+" · "+job.Status:job.Status;
+        ActivityDetail.ToolTip=$"{ordinal} · {job.CurrentTitle} · {job.TransferText}";
         ActivityPercent.Text=job.CurrentPercent;
         ActivityProgress.IsIndeterminate=job.Indeterminate;
         ActivityProgress.Value=job.Progress;
@@ -743,7 +754,7 @@ public partial class MainWindow : Window
         try
         {
             StatusText.Text = "Motorlar kontrol ediliyor…";
-            FinishActivity("İndirme hazırlanıyor",$"{pending.Length} kuyruk öğesi · Motorlar kontrol ediliyor",0);
+            FinishActivity("İndirme hazırlanıyor","Motorlar kontrol ediliyor",0);
             ActivityProgress.IsIndeterminate=true; ActivityPercent.Text="—";
             await Engine.InstallAsync(false, EngineLog, cts.Token);
             using var session=pending.Any(j=>Engine.IsSpotify(j.Url)||Engine.IsYoutubeVideo(j.Url)) && hasStoredSession ? SessionVault.Open() : null;
@@ -803,7 +814,7 @@ public partial class MainWindow : Window
             int finished=pending.Count(j=>j.Status=="Tamamlandı");
             int failures=pending.Sum(j=>j.Failed);
             string endTitle=cts.IsCancellationRequested?"İndirme durduruldu":finished==pending.Length?"İndirmeler tamamlandı":"İndirme oturumu sona erdi";
-            FinishActivity(endTitle,$"{finished}/{pending.Length} kuyruk öğesi tamamlandı · {pending.Sum(j=>j.Completed)} dosya · {failures} hata",100d*finished/pending.Length);
+            FinishActivity(endTitle,failures>0?"İndirilemeyenleri Hatalar bölümünden görebilirsin.":"İşlem sona erdi.",100d*finished/pending.Length);
             var affected=pending.Where(j=>j.HasFailures).ToArray();
             if (affected.Length>0) ShowFailureReport(affected);
         }
@@ -860,12 +871,12 @@ public sealed class Job : INotifyPropertyChanged
         Changed(nameof(HasFailures)); Changed(nameof(FailureButtonText)); Changed(nameof(FailureReport));
         return true;
     }
-    public string Status { get => status; set { status = value; Changed(nameof(Status)); } }
+    public string Status { get => status; set { status = value; Changed(nameof(Status)); UpdateQueueDisplay(); } }
     public string CollectionTitle { get => collectionTitle; set { collectionTitle = value; Changed(nameof(CollectionTitle)); } }
     public string CurrentTitle { get => currentTitle; set { currentTitle = value; Changed(nameof(CurrentTitle)); } }
     public string TransferText { get => transferText; set { transferText = value; Changed(nameof(TransferText)); } }
-    public double Progress { get => progress; set { progress = double.IsFinite(value) ? Math.Clamp(value, 0, 100) : 0; Changed(nameof(Progress)); Changed(nameof(CurrentPercent)); } }
-    public bool Indeterminate { get => indeterminate; set { indeterminate = value; Changed(nameof(Indeterminate)); Changed(nameof(CurrentPercent)); } }
+    public double Progress { get => progress; set { progress = double.IsFinite(value) ? Math.Clamp(value, 0, 100) : 0; Changed(nameof(Progress)); Changed(nameof(CurrentPercent)); UpdateQueueDisplay(); } }
+    public bool Indeterminate { get => indeterminate; set { indeterminate = value; Changed(nameof(Indeterminate)); Changed(nameof(CurrentPercent)); UpdateQueueDisplay(); } }
     public bool Estimated { get => estimated; set { estimated = value; Changed(nameof(CurrentPercent)); } }
     public bool OverallUnknown { get => overallUnknown; set { overallUnknown = value; Changed(nameof(OverallUnknown)); } }
     public int Total { get => total; set { total = Math.Max(0,value); UpdateCounts(); } }
@@ -888,8 +899,16 @@ public sealed class Job : INotifyPropertyChanged
         Total = Completed = Failed = CurrentIndex = 0; Progress = 0; Indeterminate = OverallUnknown = true; Estimated = false;
         CurrentTitle = "Bilgiler alınıyor…"; TransferText = "Bağlantı çözümleniyor";
     }
+    public double QueueProgressValue => Status=="Tamamlandı"?100:Total>1?OverallProgress:Progress;
+    public bool QueueProgressUnknown => Status!="Bekliyor"&&Status!="Tamamlandı"&&!HasFailures&&Indeterminate;
+    public string QueueProgressText => Status=="Bekliyor"?"":Status=="Tamamlandı"?"":HasFailures?"":QueueProgressUnknown?"":$"%{QueueProgressValue:0}";
+    private void UpdateQueueDisplay()
+    {
+        Changed(nameof(QueueProgressValue));Changed(nameof(QueueProgressUnknown));Changed(nameof(QueueProgressText));
+    }
     private void UpdateCounts()
     {
+        UpdateQueueDisplay();
         Changed(nameof(CountText)); Changed(nameof(OverallProgress)); Changed(nameof(OverallText));
         if (Total > 0) OverallUnknown = false;
     }

@@ -24,7 +24,7 @@ internal static class Engine
     }
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.4.0");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.5.0");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
     internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV" or "AVI" or "MPG";
@@ -244,12 +244,18 @@ internal static class Engine
             var tags=AudioMetadata.FromWeb(metadata,hint?.Title??Path.GetFileNameWithoutExtension(source),hint?.Channel);
             string extension=Path.GetExtension(source);
             string? cover=job.Format is "MP3" or "M4A" or "FLAC"?
-                await TryWebCoverAsync(AudioMetadata.CoverUrl(url,metadata),stage,log,token):null;
+                await TryWebCoverAsync(AudioMetadata.CoverCandidates(url,metadata),stage,log,token):null;
             string tagged=Path.Combine(stage,"tagged-"+Guid.NewGuid().ToString("N")+extension);
             try
             {
                 await RunProcessAsync(Path.Combine(Tools,"ffmpeg.exe"),tags.TagArgs(source,tagged,cover),stage,
                     line=>log("[Etiket] "+line),token,TimeSpan.FromMinutes(1));
+                if(cover!=null)
+                {
+                    if(!await ProbeCoverAsync(tagged,log,token))
+                        throw new IOException("Dosyada gömülü kapak doğrulanamadı.");
+                    log("Kapak doğrulandı.");
+                }
             }
             catch(OperationCanceledException){throw;}
             catch(Exception) when(cover!=null)
@@ -275,9 +281,25 @@ internal static class Engine
             catch{}
         }
     }
-    private static async Task<string?> TryWebCoverAsync(string? url,string stage,Action<string> log,CancellationToken token)
+    private static async Task<bool> ProbeCoverAsync(string path,Action<string> log,CancellationToken token)
     {
-        if(url==null)return null;
+        string json="";
+        await RunProcessAsync(Path.Combine(Tools,"ffprobe.exe"),new[]{"-v","error","-show_entries","stream=codec_type:stream_disposition=attached_pic","-of","json",path},
+            Path.GetDirectoryName(path)!,line=>json+=line,token,TimeSpan.FromSeconds(20));
+        return AudioMetadata.HasAttachedPicture(json);
+    }
+    private static async Task<string?> TryWebCoverAsync(IReadOnlyList<string> candidates,string stage,Action<string> log,CancellationToken token)
+    {
+        foreach(string url in candidates)
+        {
+            string? result=await TryWebCoverCandidateAsync(url,stage,token);
+            if(result!=null){log("Seçilen videonun kapak görseli alındı.");return result;}
+        }
+        if(candidates.Count>0)log("Bu parçanın kapağı alınamadı; kapaksız kaydedilecek.");
+        return null;
+    }
+    private static async Task<string?> TryWebCoverCandidateAsync(string url,string stage,CancellationToken token)
+    {
         try
         {
             using var limit=CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -294,12 +316,16 @@ internal static class Engine
                 image.Write(buffer,0,n);
             }
             byte[] bytes=image.ToArray();
-            if(bytes.Length<4||bytes[0]!=0xff||bytes[1]!=0xd8||bytes[2]!=0xff)return null;
-            string path=Path.Combine(stage,"cover-"+Guid.NewGuid().ToString("N")+".jpg");
+            if(bytes.Length<12)return null;
+            bool jpeg=bytes[0]==0xff&&bytes[1]==0xd8&&bytes[2]==0xff;
+            bool png=bytes[0]==0x89&&bytes[1]==0x50&&bytes[2]==0x4e&&bytes[3]==0x47;
+            bool webp=System.Text.Encoding.ASCII.GetString(bytes,0,4)=="RIFF"&&System.Text.Encoding.ASCII.GetString(bytes,8,4)=="WEBP";
+            if(!jpeg&&!png&&!webp)return null;
+            string path=Path.Combine(stage,"cover-"+Guid.NewGuid().ToString("N")+(jpeg?".jpg":png?".png":".webp"));
             await File.WriteAllBytesAsync(path,bytes,limit.Token);return path;
         }
         catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
-        catch(Exception){log("Bu parçaya ait kapak alınamadı; kapaksız kaydedilecek.");return null;}
+        catch(Exception){return null;}
     }
     private static async Task<string> DownloadWebFileAsync(Job single,Action<string> log,CancellationToken token,bool intermediate,Action<JsonElement>? onMetadata=null)
     {

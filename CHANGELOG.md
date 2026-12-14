@@ -1,5 +1,11 @@
 # Sürüm geçmişi
 
+## v1.5.0 — Kapak geri dönüşü ve sade kuyruk
+- Aramadaki seçili video kimliğinden küçük resim alternatifleri; eksik metadata durumunda güvenli geri dönüş; FFprobe ile gömülü resim kontrolü.
+- Kuyruğa ekleyince arama sonuçları otomatik gizlenir.
+- Tek ilerleme çubuğu, sade kuyruk kartları, açılır log paneli.
+- Mac değişmedi.
+
 ## v1.4.0 — Ses metadata ve isimlendirme
 - Parçaya özel kapak, sanatçı ve başlık etiketleri; eski görsel akışları taşınmaz.
 - Dört kalıcı dosya isimlendirme seçeneği; yeni web ve Spotify seslerine uygulanır.
