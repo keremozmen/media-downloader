@@ -70,7 +70,7 @@ internal static class SpotdlCatalog
             bool baseName=Norm(WithoutRemaster(candidate.Title))==Norm(title);
             bool baseAlbum=album||(!string.IsNullOrWhiteSpace(candidate.Album)&&Norm(WithoutRemaster(candidate.Album))==Norm(tags.Album!));
             // Prefer the exact recording. A uniquely matching remaster may supply
-            // cover art only for an unqualified source title; never copy its ISRC/date.
+            // cover art and album identity for an unqualified source title; never copy its ISRC/date.
             bool sourceUnqualified=Norm(WithoutRemaster(title))==Norm(title);
             bool edition=(candidate.Title!=WithoutRemaster(candidate.Title)||
                 (!string.IsNullOrWhiteSpace(candidate.Album)&&candidate.Album!=WithoutRemaster(candidate.Album)));
@@ -104,7 +104,21 @@ internal static class SpotdlCatalog
     {
         var found=AudioMetadata.FromSpotify(track,original.Title);
         return original with {Artist=found.Artist,Title=found.Title,Album=found.Album??original.Album,
+            AlbumArtist=found.AlbumArtist??original.AlbumArtist,
             Date=QueueProgress.Str(track,"date")??QueueProgress.Str(track,"year"),
             Isrc=QueueProgress.Str(track,"isrc")};
+    }
+    internal static AudioMetadata ApplyRemasterAlbum(AudioMetadata original,JsonElement track)
+    {
+        var found=AudioMetadata.FromSpotify(track,original.Title);
+        string? album=original.Album;
+        if(string.IsNullOrWhiteSpace(album)&&!string.IsNullOrWhiteSpace(found.Album))
+        {
+            string baseAlbum=WithoutRemaster(found.Album);
+            album=string.IsNullOrWhiteSpace(baseAlbum)?found.Album:baseAlbum;
+        }
+        // Retain known source values, and use only album-level identity from the
+        // compatible remaster. Never inherit edition-specific recording IDs or dates.
+        return original with {Album=album,AlbumArtist=original.AlbumArtist??found.AlbumArtist};
     }
 }

@@ -1,5 +1,10 @@
 # Sürüm geçmişi
 
+## v1.8.4 — Albüm etiketleri
+- Uyumlu remaster eşleşmesinde eksik albüm adı ve albüm sanatçısı da doldurulur; sürüme özgü tarih ve ISRC aktarılmaz.
+- Tam katalog eşleşmesinde albüm sanatçısı yazılır. Mevcut dosyalar değiştirilmez.
+- Metadata regresyon testleri eklendi. Mac değişmedi.
+
 ## v1.8.3 — Sade çıktı ayarları
 - Gereksiz açıklamalar kaldırıldı; ses dosyası ayarları video modunda tamamen gizlenir.
 - Ses tercihleri mod değişimlerinde korunur; ortak oturum ve liste kontrolleri görünür kalır.

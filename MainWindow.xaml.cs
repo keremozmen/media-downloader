@@ -526,7 +526,7 @@ public partial class MainWindow : Window
             MediaKind.SelectedIndex=0;
             AudioNamingPicker.SelectedIndex=2; MetadataPicker.SelectedIndex=3;
             if(AudioOptionsPanel.Visibility!=Visibility.Visible||VideoPanel.Visibility!=Visibility.Collapsed||
-                !DeveloperCredit.Text.Contains("Kerem Özmen")||!DeveloperCredit.Text.Contains("v1.8.3"))
+                !DeveloperCredit.Text.Contains("Kerem Özmen")||!DeveloperCredit.Text.Contains("v1.8.4"))
                 throw new InvalidOperationException("Ses ayarları veya geliştirici bilgisi yanlış.");
             AddAndVerify();
             MediaKind.SelectedIndex=1;
@@ -750,6 +750,7 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Video etiketi veya müzikal sürüm ayrımı başarısız.");
             string remastered=spotCatalog.Replace("\"name\":\"Track\"","\"name\":\"Track - Remastered 2021\"")
                 .Replace("\"album_name\":\"Album\"","\"album_name\":\"Album (Remastered)\"");
+            remastered=remastered.Replace("\"album_name\":\"Album (Remastered)\"","\"album_name\":\"Album (Remastered)\",\"album_artist\":\"Album Artist\",\"isrc\":\"USABC2600001\"");
             var edition=SpotdlCatalog.Choose(remastered,original with {Album="Album"},181);
             if(edition==null||!edition.CoverOnly||
                 SpotdlCatalog.Choose(remastered,original,190)!=null||
@@ -757,6 +758,19 @@ public partial class MainWindow : Window
                 SpotdlCatalog.Choose(remastered.Replace("Remastered 2021","Remix"),original,181)!=null||
                 SpotdlCatalog.Choose(spotCatalog,original,181)?.CoverOnly!=false)
                 throw new InvalidOperationException("Remaster kapak eşleştirme testi başarısız.");
+            var sourceTags=original with {Date="1991",Isrc="SOURCE-ID"};
+            var remasterTags=SpotdlCatalog.ApplyRemasterAlbum(sourceTags,edition!.Track);
+            var remasterArgs=remasterTags.TagArgs("input.mp3","output.mp3","cover.jpg");
+            if(remasterTags.Album!="Album"||remasterTags.AlbumArtist!="Album Artist"||
+                remasterTags.Title!=sourceTags.Title||remasterTags.Artist!=sourceTags.Artist||
+                remasterTags.Date!="1991"||remasterTags.Isrc!="SOURCE-ID"||
+                !remasterArgs.Contains("album=Album")||!remasterArgs.Contains("album_artist=Album Artist")||
+                remasterArgs.Contains("ISRC=USABC2600001")||remasterArgs.Contains("date=2026-01-01")||
+                SpotdlCatalog.ApplyRemasterAlbum(original with {Album="Known Album",AlbumArtist="Known Artist"},edition.Track).Album!="Known Album"||
+                SpotdlCatalog.ApplyRemasterAlbum(original,edition.Track).Date!=null||
+                SpotdlCatalog.ApplyRemasterAlbum(original,edition.Track).Isrc!=null||
+                SpotdlCatalog.Apply(original,edition.Track).AlbumArtist!="Album Artist")
+                throw new InvalidOperationException("Albüm ve albüm sanatçısı etiketi testi başarısız.");
             var diagnostics=new List<string>();
             if(SpotdlCatalog.Choose(spotCatalog,original,200,diagnostics.Add)!=null||
                 !diagnostics.Any(x=>x.Contains("süre")&&x.Contains("200")))

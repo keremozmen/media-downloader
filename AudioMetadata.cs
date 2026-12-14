@@ -11,6 +11,7 @@ internal enum AudioNaming { ArtistTitle, TitleArtist, TitleOnly, SourceTitle }
 
 internal sealed record AudioMetadata(string Artist,string Title,string SourceTitle,string? Album)
 {
+    internal string? AlbumArtist {get;init;}
     internal string? Date {get;init;}
     internal string? Isrc {get;init;}
     internal const string PrintTemplate="{\"id\":%(id)j,\"title\":%(title)j,\"track\":%(track)j,\"artist\":%(artist)j,\"artists\":%(artists)j,\"creator\":%(creator)j,\"channel\":%(channel)j,\"uploader\":%(uploader)j,\"album\":%(album)j,\"duration\":%(duration)j}";
@@ -76,7 +77,7 @@ internal sealed record AudioMetadata(string Artist,string Title,string SourceTit
     {
         string title=Field(data,"name")??fallback;
         string artist=Artists(data)??Field(data,"artist")??"Bilinmeyen sanatçı";
-        return new(artist,title,artist+" - "+title,Field(data,"album_name"));
+        return new AudioMetadata(artist,title,artist+" - "+title,Field(data,"album_name")){AlbumArtist=Field(data,"album_artist")};
     }
     internal string FileName(AudioNaming naming,string extension)
     {
@@ -128,7 +129,8 @@ internal sealed record AudioMetadata(string Artist,string Title,string SourceTit
         if(cover!=null)args.AddRange(new[]{"-map","1:v:0","-c:v","mjpeg","-disposition:v:0","attached_pic",
             "-metadata:s:v:0","title=Album cover","-metadata:s:v:0","comment=Cover (Front)"});
         args.AddRange(new[]{"-metadata","title="+Title,"-metadata","artist="+Artist});
-        if(Album!=null)args.AddRange(new[]{"-metadata","album="+Album});
+        if(!string.IsNullOrWhiteSpace(Album))args.AddRange(new[]{"-metadata","album="+Album});
+        if(!string.IsNullOrWhiteSpace(AlbumArtist))args.AddRange(new[]{"-metadata","album_artist="+AlbumArtist});
         if(Date!=null)args.AddRange(new[]{"-metadata","date="+Date});
         if(Isrc!=null)args.AddRange(new[]{"-metadata","ISRC="+Isrc});
         if(Path.GetExtension(output).Equals(".mp3",StringComparison.OrdinalIgnoreCase))

@@ -1,6 +1,6 @@
 # Media Downloader
 
-**Windows v1.8.3 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
+**Windows v1.8.4 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
 
 Yerel medya indirme ve dönüştürme uygulaması. .NET 10 WPF / Microsoft Fluent arayüzü, açık/koyu tema ve canlı işlem kuyruğu.
 
@@ -42,7 +42,7 @@ MusicBrainz ve Cover Art Archive web seslerinde alternatif metadata ve kapak kay
 
 ## spotDL metadata (Windows, varsayılan)
 
-v1.8.2: Tam eşleşme yoksa, yalnızca sanatçı, temel şarkı adı, varsa albüm adı ve gerçek süre (±5 saniye) uyuşan tek bir remaster adayının kapağı kullanılabilir. Kaynak başlığı, albüm, tarih ve ISRC bu geri dönüşte değiştirilmez. Canlı, remix, akustik ve diğer farklı sürümler kabul edilmez. Birden fazla aday belirsizse kapak seçilmez. Logda katalog adaylarının başlık, sanatçı, albüm ve süre farkları gösterilir.
+v1.8.2: Tam eşleşme yoksa, yalnızca sanatçı, temel şarkı adı, varsa albüm adı ve gerçek süre (±5 saniye) uyuşan tek bir remaster adayının kapağı kullanılabilir. v1.8.4: Uyumlu remaster adayından eksik albüm adı (remaster son eki olmadan) ve albüm sanatçısı da tamamlanır. Mevcut kaynak albüm bilgisi, parça başlığı, tarih ve ISRC değiştirilmez. Tam eşleşmede katalog albüm sanatçısı da yazılır. Eski dosyalar otomatik değiştirilmez. Canlı, remix, akustik ve diğer farklı sürümler kabul edilmez. Birden fazla aday belirsizse kapak seçilmez. Logda katalog adaylarının başlık, sanatçı, albüm ve süre farkları gösterilir.
 
 YouTube başlıklarındaki sondaki `(Official Audio)`, `(Official Music Video)`, `[Lyrics]` gibi sunum etiketleri katalog sorgusundan ve normal şarkı adından çıkarılır. Orijinal başlık isimlendirme seçeneği bunları korur. Remix, canlı, akustik ve diğer müzikal sürüm belirteçleri korunur; süre ve sanatçı kontrolleri değişmez.
 
