@@ -24,7 +24,7 @@ internal static class Engine
     }
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.8.4");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/2.0.0");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
     internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV" or "AVI" or "MPG";
@@ -245,7 +245,7 @@ internal static class Engine
             string extension=Path.GetExtension(source);
             bool supportsCover=job.Format is "MP3" or "M4A" or "FLAC";
             string? cover=null;
-            bool useSpotdl=job.Metadata is MetadataSource.SpotdlOnly or MetadataSource.SpotdlThenMusicBrainz;
+            const bool useSpotdl=true;
             ArtworkIdentity? identity=null;
             if(supportsCover||useSpotdl)identity=await ReadArtworkIdentityAsync(source,tags,token);
             if(useSpotdl)
@@ -282,23 +282,6 @@ internal static class Engine
                     log("Yerel albüm kapağı eşleşti.");
                 }
             }
-            if((job.Metadata is MetadataSource.MusicBrainzOnly or MetadataSource.MusicBrainzThenYoutube or MetadataSource.SpotdlThenMusicBrainz)&&cover==null)
-            {
-                double? seconds=metadata.ValueKind==JsonValueKind.Object&&
-                    double.TryParse(QueueProgress.Str(metadata,"duration"),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double duration)&&
-                    double.IsFinite(duration)&&duration>0?duration:null;
-                log("MusicBrainz: "+tags.Artist+" - "+tags.Title);
-                var match=await MusicBrainzMetadata.LookupAsync(tags,seconds,log,token);
-                if(match!=null)
-                {
-                    tags=match.Tags;
-                    log("MusicBrainz: kayıt eşleşti.");
-                    if(supportsCover)cover=await TryWebCoverAsync(match.Covers,stage,log,token);
-                }
-                else log("Katalog etiketi alınamadı; kaynak etiketleri korunuyor.");
-            }
-            if(supportsCover&&cover==null&&(job.Metadata is MetadataSource.MusicBrainzThenYoutube or MetadataSource.YoutubeOnly))
-                cover=await TryWebCoverAsync(AudioMetadata.CoverCandidates(url,metadata),stage,log,token);
             if(supportsCover&&cover==null)log("Albüm kapağı bulunamadı; ses dosyası kapaksız kaydedilecek.");
             string tagged=Path.Combine(stage,"tagged-"+Guid.NewGuid().ToString("N")+extension);
             try
@@ -339,8 +322,7 @@ internal static class Engine
     private static string? SearchCatalogQuery(Job job)
     {
         var hint=job.SearchMetadata;
-        return hint!=null&&hint.Url==job.Url&&!job.Playlist&&!IsVideo(job.Format)&&
-            (job.Metadata is MetadataSource.SpotdlOnly or MetadataSource.SpotdlThenMusicBrainz)?
+        return hint!=null&&hint.Url==job.Url&&!job.Playlist&&!IsVideo(job.Format)?
             SpotdlCatalog.Query(AudioMetadata.FromWeb(default,hint.Title,hint.Channel)):null;
     }
     internal static bool CanPrefetchSearchCatalog(Job job)=>SearchCatalogQuery(job)!=null;

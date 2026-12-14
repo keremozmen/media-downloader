@@ -50,7 +50,7 @@ public partial class MainWindow : Window
     private void RefreshCookieStatus()
     {
         hasStoredSession=SessionVault.Exists;
-        CookieStatus.Text=hasStoredSession?"Oturum kayıtlı":"Oturum yok";
+        CookieStatus.Text=Preferences.T(hasStoredSession?"Oturum kayıtlı":"Oturum yok");
         CookieStatus.ToolTip=hasStoredSession?"Windows hesabına bağlı şifreli yerel kopya.":null;
     }
     private Job? activityJob;
@@ -58,14 +58,6 @@ public partial class MainWindow : Window
     private readonly System.Text.StringBuilder fullLog = new();
     private static readonly string SettingsPath = Path.Combine(Engine.Root, "folder.txt");
     private static readonly string NamingPath = Path.Combine(Engine.Root,"audio-naming.txt");
-    private static readonly string MetadataPath=Path.Combine(Engine.Root,"metadata-source-v2.txt");
-    private MetadataSource SelectedMetadata => (MetadataSource)(MetadataPicker.SelectedIndex<0?3:Math.Clamp(MetadataPicker.SelectedIndex,0,4));
-    private void MetadataChanged(object sender,SelectionChangedEventArgs e)
-    {
-        if(!ready||App.IsSmokeTest)return;
-        try{Directory.CreateDirectory(Engine.Root);File.WriteAllText(MetadataPath,SelectedMetadata.ToString());}
-        catch(Exception ex){Report("Metadata ayarı kaydedilemedi: "+ex.Message);}
-    }
     private AudioNaming SelectedNaming => (AudioNaming)Math.Clamp(AudioNamingPicker.SelectedIndex,0,3);
     private void AudioNamingChanged(object sender,SelectionChangedEventArgs e)
     {
@@ -77,6 +69,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ThemePicker.SelectedIndex=Preferences.Theme;
+        Preferences.ApplyTheme(Preferences.Theme);
         QueueList.ItemsSource = jobs;
         Folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         try { if (File.Exists(SettingsPath)) Folder.Text = File.ReadAllText(SettingsPath); } catch { }
@@ -87,7 +81,6 @@ public partial class MainWindow : Window
             {
                 if(File.Exists(NamingPath)&&Enum.TryParse<AudioNaming>(File.ReadAllText(NamingPath),out var mode)&&Enum.IsDefined(mode))
                     AudioNamingPicker.SelectedIndex=(int)mode;
-                if(File.Exists(MetadataPath)&&Enum.TryParse<MetadataSource>(File.ReadAllText(MetadataPath),out var source)&&Enum.IsDefined(source))MetadataPicker.SelectedIndex=(int)source;
             }
             catch{}
         }
@@ -95,6 +88,7 @@ public partial class MainWindow : Window
         InitVideoControls();
         MediaKind.SelectedIndex = 0;
         RefreshQueue();
+        Preferences.TranslateTree(this);
         if (App.IsSmokeTest)
             Loaded += (_,_) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(RunQueueSmokeTest));
         Closing += (_, e) => {
@@ -104,7 +98,14 @@ public partial class MainWindow : Window
     private void ThemeChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!ready) return;
-        Application.Current.ThemeMode = ThemePicker.SelectedIndex switch { 1 => ThemeMode.Light, 2 => ThemeMode.Dark, _ => ThemeMode.System };
+        Preferences.ApplyTheme(ThemePicker.SelectedIndex);
+        if(ready&&!App.IsSmokeTest)Preferences.Theme=ThemePicker.SelectedIndex;
+    }
+    private void ChangeLanguage(object sender,RoutedEventArgs e)
+    {
+        if(active!=null)return;
+        if(Preferences.SelectLanguage(this))
+            MessageBox.Show(this,Preferences.T("Yeni dil sonraki açılışta uygulanır."),"Media Downloader");
     }
     private void KindChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -120,8 +121,8 @@ public partial class MainWindow : Window
         VideoPanel.Visibility = video ? Visibility.Visible : Visibility.Collapsed;
         AudioOptionsPanel.Visibility=video?Visibility.Collapsed:Visibility.Visible;
         if (video) SetVideoFormat(format);
-        FormatLabel.Text = video ? "Video formatı" : "Ses formatı";
-        QualityLabel.Text = video ? "Maks. çözünürlük" : "Ses kalitesi";
+        FormatLabel.Text = Preferences.T(video ? "Video formatı" : "Ses formatı");
+        QualityLabel.Text = Preferences.T(video ? "Maks. çözünürlük" : "Ses kalitesi");
         QualityPicker.ItemsSource = video ? new[] {"En iyi", "4320p", "2160p", "1440p", "1080p", "720p", "576p", "480p", "360p", "240p", "144p"} :
             lossless ? new[] {"En iyi"} : new[] {"En iyi", "320 kbps", "256 kbps", "192 kbps", "128 kbps"};
         QualityPicker.SelectedIndex = 0;
@@ -183,7 +184,7 @@ public partial class MainWindow : Window
         VideoSampleRate.SelectedItem=p==4?"44100":"48000";
         VideoChannels.SelectedItem="Stereo (2)";
         // Presets are applied once; edits below remain fully independent.
-        StatusText.Text="TV profili uygulandı; istersen değerleri değiştirebilirsin.";
+        StatusText.Text=Preferences.T("TV profili uygulandı; istersen değerleri değiştirebilirsin.");
     }
     private VideoSettings? ReadVideoSettings(string format) =>
         Engine.IsVideo(format) && EncodeVideo.IsChecked==true
@@ -199,7 +200,7 @@ public partial class MainWindow : Window
     private void ClearLog(object sender, RoutedEventArgs e) { fullLog.Clear(); Log.Clear(); }
     private void CopyLog(object sender, RoutedEventArgs e)
     {
-        try { if (fullLog.Length > 0) { Clipboard.SetText(fullLog.ToString()); StatusText.Text = "Tüm oturum logları kopyalandı."; } }
+        try { if (fullLog.Length > 0) { Clipboard.SetText(fullLog.ToString()); StatusText.Text = Preferences.T("Tüm oturum logları kopyalandı."); } }
         catch (Exception ex) { Report(ex.Message); }
     }
     private void ShowJobFailures(object sender, RoutedEventArgs e)
@@ -228,7 +229,7 @@ public partial class MainWindow : Window
             bool spotify=Engine.IsSpotify(t.Parent.Url);
             if(spotify && !Engine.IsSpotifyTrack(t.Failure.Url))continue;
             if(!spotify && (!Uri.TryCreate(t.Failure.Url,UriKind.Absolute,out var u)||u.Scheme is not ("http" or "https")))continue;
-            var job=new Job(t.Failure.Url,t.Parent.Format,t.Parent.Quality,t.Parent.Folder,false,t.Parent.Video,manualSource){Naming=t.Parent.Naming,SearchMetadata=t.Parent.SearchMetadata,Metadata=t.Parent.Metadata};
+            var job=new Job(t.Failure.Url,t.Parent.Format,t.Parent.Quality,t.Parent.Folder,false,t.Parent.Video,manualSource){Naming=t.Parent.Naming,SearchMetadata=t.Parent.SearchMetadata};
             Engine.Validate(job);
             job.CollectionTitle=t.Failure.Title;
             retryOrigins[job]=t;
@@ -364,12 +365,12 @@ public partial class MainWindow : Window
             var video = ReadVideoSettings(format);
             if (video==null && format is ("AVI" or "MPG")) throw new ArgumentException("AVI / MPG için FFmpeg yeniden kodlama açık olmalı.");
             video?.Validate(format,quality);
-            var batch = urls.Select(url => new Job(url, format, quality, path, Playlist.IsChecked == true, video){Naming=SelectedNaming,Metadata=SelectedMetadata}).ToArray();
+            var batch = urls.Select(url => new Job(url, format, quality, path, Playlist.IsChecked == true, video){Naming=SelectedNaming}).ToArray();
             foreach (var job in batch) Engine.Validate(job);
             Directory.CreateDirectory(path);
             foreach (var job in batch) jobs.Add(job);
             SaveFolder(); Links.Clear(); RefreshQueue();
-            StatusText.Text = "Hazır";
+            StatusText.Text = Preferences.T("Hazır");
         }
         catch (Exception ex)
         {
@@ -399,7 +400,7 @@ public partial class MainWindow : Window
     {
         if(QueueSongsButton==null||SongSelectionCount==null||CheckAllSongsButton==null||UncheckAllSongsButton==null)return;
         int n=songResults.Count(r=>r.IsChecked);
-        SongSelectionCount.Text=$"{n} seçili";
+        SongSelectionCount.Text=Preferences.Bi($"{n} seçili",$"{n} selected");
         QueueSongsButton.IsEnabled=active==null&&n>0;
         CheckAllSongsButton.IsEnabled=active==null&&songResults.Count>0;
         UncheckAllSongsButton.IsEnabled=active==null&&n>0;
@@ -412,7 +413,7 @@ public partial class MainWindow : Window
     {
         bool show=SongResultsPanel.Visibility!=Visibility.Visible;
         SongResultsPanel.Visibility=show?Visibility.Visible:Visibility.Collapsed;
-        ToggleSearchResultsButton.Content=show?"Gizle":"Sonuçlar";
+        ToggleSearchResultsButton.Content=Preferences.T(show?"Gizle":"Sonuçlar");
     }
     private void PreviewSong(object sender,RoutedEventArgs e)
     {
@@ -425,13 +426,13 @@ public partial class MainWindow : Window
     {
         if(active!=null)return;
         string query=SongQuery.Text.Trim();
-        if(query.Length<2){SongSearchStatus.Text="En az iki karakter yaz.";return;}
+        if(query.Length<2){SongSearchStatus.Text=Preferences.Bi("En az iki karakter yaz.","Enter at least two characters.");return;}
         using var cts=new CancellationTokenSource();active=cts;Busy(true);
         SetSongResults(Array.Empty<SongSearchResult>());
         SongResultsPanel.Visibility=Visibility.Collapsed;
         ToggleSearchResultsButton.Visibility=Visibility.Collapsed;
-        SongSearchStatus.Text="Aranıyor… (Durdur düğmesiyle iptal edebilirsin.)";
-        StatusText.Text="Şarkı aranıyor…";
+        SongSearchStatus.Text=Preferences.Bi("Aranıyor…","Searching…");
+        StatusText.Text=Preferences.T("Şarkı aranıyor…");
         try
         {
             var found=await Engine.SearchSongsAsync(query,line=>Dispatcher.InvokeAsync(()=>{
@@ -442,14 +443,14 @@ public partial class MainWindow : Window
             {
                 SongResultsPanel.Visibility=Visibility.Visible;
                 ToggleSearchResultsButton.Visibility=Visibility.Visible;
-                ToggleSearchResultsButton.Content="Gizle";
-                SongSearchStatus.Text=$"{found.Count} sonuç · İstediğin parçaları işaretle.";
+                ToggleSearchResultsButton.Content=Preferences.T("Gizle");
+                SongSearchStatus.Text=Preferences.Bi($"{found.Count} sonuç · İstediğin parçaları işaretle.",$"{found.Count} results · Select songs.");
             }
-            else SongSearchStatus.Text="Sonuç bulunamadı.";
-            StatusText.Text="Arama tamamlandı";
+            else SongSearchStatus.Text=Preferences.Bi("Sonuç bulunamadı.","No results.");
+            StatusText.Text=Preferences.T("Arama tamamlandı");
         }
-        catch(OperationCanceledException){SongSearchStatus.Text="Arama durduruldu.";StatusText.Text="Arama durduruldu";}
-        catch(Exception ex){SongSearchStatus.Text=ex.Message;StatusText.Text="Arama başarısız";}
+        catch(OperationCanceledException){SongSearchStatus.Text=Preferences.T("Arama durduruldu.");StatusText.Text=Preferences.T("Arama durduruldu");}
+        catch(Exception ex){SongSearchStatus.Text=ex.Message;StatusText.Text=Preferences.T("Arama başarısız");}
         finally{active=null;Busy(false);}
     }
     private void QueueSelectedSongs(object sender,RoutedEventArgs e)
@@ -469,8 +470,8 @@ public partial class MainWindow : Window
             }
             if(string.IsNullOrWhiteSpace(quality))quality="En iyi";
             var batch=selected.Where(song=>!jobs.Any(j=>j.Url==song.Url&&j.Format==format&&j.Quality==quality&&
-                j.Folder.Equals(folder,StringComparison.OrdinalIgnoreCase)&&j.Naming==SelectedNaming&&j.Metadata==SelectedMetadata&&!j.HasFailures))
-                .Select(song=>new Job(song.Url,format,quality,folder,false){CollectionTitle=song.Title,Naming=SelectedNaming,SearchMetadata=song,Metadata=SelectedMetadata}).ToArray();
+                j.Folder.Equals(folder,StringComparison.OrdinalIgnoreCase)&&j.Naming==SelectedNaming&&!j.HasFailures))
+                .Select(song=>new Job(song.Url,format,quality,folder,false){CollectionTitle=song.Title,Naming=SelectedNaming,SearchMetadata=song}).ToArray();
             foreach(var job in batch)Engine.Validate(job);
             Directory.CreateDirectory(folder);
             foreach(var job in batch)jobs.Add(job);
@@ -478,9 +479,9 @@ public partial class MainWindow : Window
             SaveFolder();RefreshQueue();RefreshSongSelection();
             SongResultsPanel.Visibility=Visibility.Collapsed;
             ToggleSearchResultsButton.Visibility=Visibility.Visible;
-            ToggleSearchResultsButton.Content="Sonuçlar";
-            SongSearchStatus.Text=batch.Length>0?"Kuyruğa eklendi.":"Seçilenler zaten kuyrukta.";
-            StatusText.Text="Hazır";
+            ToggleSearchResultsButton.Content=Preferences.T("Sonuçlar");
+            SongSearchStatus.Text=Preferences.T(batch.Length>0?"Kuyruğa eklendi.":"Seçilenler zaten kuyrukta.");
+            StatusText.Text=Preferences.T("Hazır");
         }
         catch(Exception ex){SongSearchStatus.Text=ex.Message;Report(ex.Message);}
     }
@@ -524,16 +525,16 @@ public partial class MainWindow : Window
                 jobs.Clear(); RefreshQueue(); UpdateLayout();
             }
             MediaKind.SelectedIndex=0;
-            AudioNamingPicker.SelectedIndex=2; MetadataPicker.SelectedIndex=3;
+            AudioNamingPicker.SelectedIndex=2;
             if(AudioOptionsPanel.Visibility!=Visibility.Visible||VideoPanel.Visibility!=Visibility.Collapsed||
-                !DeveloperCredit.Text.Contains("Kerem Özmen")||!DeveloperCredit.Text.Contains("v1.8.4"))
+                !DeveloperCredit.Text.Contains("Kerem Özmen")||!DeveloperCredit.Text.Contains("v2.0.0"))
                 throw new InvalidOperationException("Ses ayarları veya geliştirici bilgisi yanlış.");
             AddAndVerify();
             MediaKind.SelectedIndex=1;
             if(AudioOptionsPanel.Visibility!=Visibility.Collapsed||VideoPanel.Visibility!=Visibility.Visible)
                 throw new InvalidOperationException("Video modunda ses dosyası ayarları gizlenmedi.");
             MediaKind.SelectedIndex=0;
-            if(AudioOptionsPanel.Visibility!=Visibility.Visible||AudioNamingPicker.SelectedIndex!=2||MetadataPicker.SelectedIndex!=3)
+            if(AudioOptionsPanel.Visibility!=Visibility.Visible||AudioNamingPicker.SelectedIndex!=2)
                 throw new InvalidOperationException("Ses ayarları video modu sonrasında korunmadı.");
             AudioNamingPicker.SelectedIndex=0;
             MediaKind.SelectedIndex=1;
@@ -670,19 +671,7 @@ public partial class MainWindow : Window
             using(var fallbackMeta=System.Text.Json.JsonDocument.Parse("{\"title\":\"Artist - Track\",\"channel\":\"Label\"}"))
                 if(AudioMetadata.FromWeb(fallbackMeta.RootElement,"fallback").FileName(AudioNaming.ArtistTitle,".mp3")!="Artist - Track.mp3")
                     throw new InvalidOperationException("Sanatçı ve başlık ayrıştırması yanlış.");
-            const string catalogJson="""
-                {"recordings":[{"id":"11111111-1111-4111-8111-111111111111","title":"Track","length":180000,"artist-credit":[{"name":"Artist"}],"isrcs":["USABC2600001"],"releases":[{"id":"22222222-2222-4222-8222-222222222222","title":"Album","status":"Official","date":"2026-01-01"}]}]}
-                """;
             var original=new AudioMetadata("Artist","Track","Artist - Track",null);
-            var catalog=MusicBrainzMetadata.Select(catalogJson,original,181);
-            if(catalog==null||catalog.Tags.Album!="Album"||catalog.Tags.Isrc!="USABC2600001"||
-                catalog.Covers.Count!=1||catalog.Covers[0]!="https://coverartarchive.org/release/22222222-2222-4222-8222-222222222222/front-500"||
-                MusicBrainzMetadata.Select(catalogJson,original with {Title="Track (Remix)"},181)!=null||
-                MusicBrainzMetadata.Select(catalogJson,original,200)!=null||
-                MusicBrainzMetadata.Select(catalogJson,original with {Artist="Wrong artist"},181)!=null)
-                throw new InvalidOperationException("MusicBrainz eşleştirme testi başarısız.");
-            var ambiguous=MusicBrainzMetadata.Select(catalogJson.Replace("\"status\":\"Official\",\"date\":\"2026-01-01\"}","\"status\":\"Official\",\"date\":\"2026-01-01\"},{\"id\":\"33333333-3333-4333-8333-333333333333\",\"title\":\"Another Album\",\"status\":\"Official\"}"),original,180);
-            if(ambiguous==null||ambiguous.Covers.Count!=0)throw new InvalidOperationException("Belirsiz albüm kapağı seçildi.");
             var artIdentity=new ArtworkIdentity("Artist","Track","Album",180);
             string artRoot=Path.Combine(folder,"artwork-test");
             string artFile=Path.Combine(folder,"artwork-test.jpg");
@@ -693,10 +682,6 @@ public partial class MainWindow : Window
                 LocalArtwork.Find(artIdentity with {Title="Other"},artRoot)!=null||
                 LocalArtwork.Find(artIdentity with {Album="Other Album"},artRoot)!=null)
                 throw new InvalidOperationException("Yerel kapak eşleşme testi başarısız.");
-            MetadataPicker.SelectedIndex=1;
-            if(SelectedMetadata!=MetadataSource.MusicBrainzThenYoutube)throw new InvalidOperationException("Metadata kaynağı seçimi yanlış.");
-            MetadataPicker.SelectedIndex=3;
-            if(SelectedMetadata!=MetadataSource.SpotdlOnly)throw new InvalidOperationException("spotDL varsayılan seçimi yanlış.");
             const string spotCatalog="""
                 [{"url":"https://open.spotify.com/track/2nhl9Eyda6d2Snj0wWWsyy","song_id":"2nhl9Eyda6d2Snj0wWWsyy","name":"Track","artists":["Artist"],"album_name":"Album","duration":180,"date":"2026-01-01","cover_url":"https://i.scdn.co/image/test"}]
                 """;
@@ -946,7 +931,7 @@ public partial class MainWindow : Window
             : job.Total>0 && job.CurrentIndex>0 ? $"Parça / video {job.CurrentIndex}/{job.Total}" : "Liste bilgileri alınıyor";
         ActivityHeading.Text=job.CollectionTitle;
         ActivityHeading.ToolTip=ActivityHeading.Text;
-        ActivityDetail.Text=job.Total>1?job.CurrentTitle+" · "+job.Status:job.Status;
+        ActivityDetail.Text=job.Total>1?job.CurrentTitle+" · "+Preferences.T(job.Status):Preferences.T(job.Status);
         ActivityDetail.ToolTip=$"{ordinal} · {job.CurrentTitle} · {job.TransferText}";
         ActivityPercent.Text=job.CurrentPercent;
         ActivityProgress.IsIndeterminate=job.Indeterminate;
@@ -958,8 +943,8 @@ public partial class MainWindow : Window
         activityJob=null;
         SetDownloadAnimation(false);
         ActivityBubble.Visibility=Visibility.Visible;
-        ActivityHeading.Text=title; ActivityHeading.ToolTip=title;
-        ActivityDetail.Text=detail; ActivityDetail.ToolTip=detail;
+        ActivityHeading.Text=Preferences.T(title); ActivityHeading.ToolTip=title;
+        ActivityDetail.Text=Preferences.T(detail); ActivityDetail.ToolTip=detail;
         ActivityProgress.IsIndeterminate=false;
         ActivityProgress.Value=Math.Clamp(progress,0,100);
         ActivityPercent.Text=$"%{ActivityProgress.Value:0}";
@@ -983,7 +968,7 @@ public partial class MainWindow : Window
         Task<string?>? catalogBatch=null;
         try
         {
-            StatusText.Text = "Motorlar kontrol ediliyor…";
+            StatusText.Text = Preferences.T("Motorlar kontrol ediliyor…");
             FinishActivity("İndirme hazırlanıyor","Motorlar kontrol ediliyor",0);
             ActivityProgress.IsIndeterminate=true; ActivityPercent.Text="—";
             SetDownloadAnimation(true);
@@ -1002,7 +987,7 @@ public partial class MainWindow : Window
                 if(Engine.IsSpotify(job.Url)||Engine.IsYoutubeVideo(job.Url))job.CookieFile=session?.Path;
                 job.ResetProgress(); job.Status = "Bilgiler alınıyor";
                 SetActivity(job,position+1,pending.Length);
-                StatusText.Text = job.Source + " · İndiriliyor";
+                StatusText.Text = job.Source + " · "+Preferences.T("İndiriliyor");
                 try
                 {
                     var tracker = new QueueProgress(job);
@@ -1040,7 +1025,7 @@ public partial class MainWindow : Window
                     break;
                 }
             }
-            StatusText.Text = pending.Any(j => j.HasFailures) ? "İşlem bitti · İndirilemeyen öğeler var" : "İndirmeler tamamlandı";
+            StatusText.Text = Preferences.T(pending.Any(j => j.HasFailures) ? "İşlem bitti · İndirilemeyen öğeler var" : "İndirmeler tamamlandı");
         }
         catch (OperationCanceledException) { Report("İşlem durduruldu."); }
         catch (Exception ex) { Report(ex.Message); }
@@ -1060,13 +1045,13 @@ public partial class MainWindow : Window
     }
     private void StopDownloads(object sender, RoutedEventArgs e)
     {
-        active?.Cancel(); StopButton.IsEnabled = false; StatusText.Text = "Durduruluyor…";
+        active?.Cancel(); StopButton.IsEnabled = false; StatusText.Text = Preferences.T("Durduruluyor…");
     }
     private async void UpdateEngines(object sender, RoutedEventArgs e)
     {
         if (active != null) return;
         using var cts = new CancellationTokenSource(); active = cts; Busy(true);
-        try { StatusText.Text = "Motorlar güncelleniyor…"; await Engine.InstallAsync(true, EngineLog, cts.Token); Report("Motorlar güncel."); }
+        try { StatusText.Text = Preferences.T("Motorlar güncelleniyor…"); await Engine.InstallAsync(true, EngineLog, cts.Token); Report("Motorlar güncel."); }
         catch (OperationCanceledException) { Report("Güncelleme durduruldu."); }
         catch (Exception ex) { Report(ex.Message); }
         finally { active = null; Busy(false); }
@@ -1085,7 +1070,7 @@ public sealed class Job : INotifyPropertyChanged
     public string? ManualSource { get; }
     internal string? CookieFile { get; set; }
     internal AudioNaming Naming {get;set;}=AudioNaming.ArtistTitle;
-    internal MetadataSource Metadata {get;set;}=MetadataSource.SpotdlOnly;
+
     internal SongSearchResult? SearchMetadata {get;set;}
     internal CatalogPrefetch? PrefetchedCatalog {get;set;}
     public string Details => $"{Source}  ·  {Format}  ·  {Quality}" + (Video==null?"":$"  ·  {Video.Codec}  ·  {Video.Fps} FPS  ·  {Video.AudioCodec}");

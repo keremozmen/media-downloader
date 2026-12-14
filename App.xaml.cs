@@ -17,6 +17,7 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException+=(_,args)=>{
             if(args.ExceptionObject is Exception ex)WriteDiagnostic("Unhandled exception",ex);
         };
+        Preferences.Initialize(IsSmokeTest);
         base.OnStartup(e);
     }
     internal static void WriteDiagnostic(string context,Exception error)

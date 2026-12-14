@@ -1,13 +1,12 @@
-name: Windows release
+name: Desktop release
 on:
   push:
     branches: [main]
-    tags: ['v*']
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
-  group: windows-${{ github.ref }}
+  group: desktop-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   windows:
@@ -47,18 +46,61 @@ jobs:
             artifacts/MediaDownloader.exe
             artifacts/SHA256.txt
           if-no-files-found: error
-      - name: Publish Windows release
-        if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and package macOS
+        shell: bash
+        run: |
+          set -euo pipefail
+          arch='${{ matrix.arch }}'
+          app='artifacts/Media Downloader.app'
+          mkdir -p "$app/Contents/MacOS"
+          xcrun swiftc -swift-version 5 -parse-as-library -O -target "$arch-apple-macos13.0" macOS/*.swift -o "$app/Contents/MacOS/MediaDownloader"
+          cp macOS/Info.plist "$app/Contents/Info.plist"
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          if [ "$(uname -m)" = "$arch" ]; then
+            "$app/Contents/MacOS/MediaDownloader" --self-test
+          fi
+          ditto -c -k --sequesterRsrc --keepParent "$app" "artifacts/MediaDownloader-macos-$arch.zip"
+          (cd artifacts && shasum -a 256 "MediaDownloader-macos-$arch.zip" > "SHA256-macos-$arch.txt")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MediaDownloader-macos-${{ matrix.arch }}
+          path: |
+            artifacts/*.zip
+            artifacts/SHA256-macos-*.txt
+          if-no-files-found: error
+  release:
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish unified release
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: pwsh
+        shell: bash
         run: |
-          $tag = 'v1.8.4'
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $tag) { throw 'Version tag does not match build' }
-          gh release view $tag 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host 'Release already exists; current build artifacts are available in Actions.'
-          } else {
-            gh release create $tag artifacts/MediaDownloader.exe artifacts/SHA256.txt --target $env:GITHUB_SHA --title "Media Downloader $tag - Windows" --notes 'Windows: album and album-artist tags for compatible remaster matches; preserve recording-specific source tags. Offline UI tests required. macOS remains on v1.1.0; see README.' --latest
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+          set -euo pipefail
+          tag=v2.0.0
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" dist/MediaDownloader.exe dist/SHA256.txt dist/MediaDownloader-macos-arm64.zip dist/MediaDownloader-macos-x86_64.zip dist/SHA256-macos-arm64.txt dist/SHA256-macos-x86_64.txt --target "$GITHUB_SHA" --title "Media Downloader 2.0" --notes "Windows and macOS. Turkish / English. Download the package for your platform." --latest
+          else
+            gh release upload "$tag" dist/MediaDownloader.exe dist/SHA256.txt dist/MediaDownloader-macos-arm64.zip dist/MediaDownloader-macos-x86_64.zip dist/SHA256-macos-arm64.txt dist/SHA256-macos-x86_64.txt --clobber
+          fi
+          # Delete superseded release pages only after the complete new release exists.
+          # Preserve commit history and tags.
+          gh release list --limit 100 --json tagName --jq '.[].tagName' | while read -r old; do
+            if [[ "$old" =~ ^v(0|1)\.[0-9]+\.[0-9]+$ ]]; then gh release delete "$old" --yes; fi
+          done

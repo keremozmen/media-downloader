@@ -1,10 +1,13 @@
 <Window x:Class="MediaDownloader.MainWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:MediaDownloader"
  Title="Media Downloader" Icon="Assets/MediaDownloader.ico" Width="1160" Height="830" MinWidth="800" MinHeight="620"
  WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable, Segoe UI" FontSize="14">
  <Window.Resources>
   <BooleanToVisibilityConverter x:Key="FailureVisibility"/>
+  <local:DisplayTranslation x:Key="DisplayTranslation"/>
+  <DataTemplate x:Key="TranslatedChoice"><TextBlock Text="{Binding Converter={StaticResource DisplayTranslation}}"/></DataTemplate>
   <Style x:Key="Card" TargetType="Border">
    <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}"/>
    <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}"/>
@@ -31,7 +34,7 @@
     <Image Source="Assets/MediaDownloader.ico" Width="54" Height="54" Margin="0,0,13,0" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Media Downloader logosu"/>
     <StackPanel>
      <TextBlock Text="Media Downloader" FontWeight="SemiBold" FontSize="27"/>
-     <TextBlock x:Name="DeveloperCredit" Text="Kerem Özmen tarafından geliştirildi  ·  v1.8.4" Style="{StaticResource Muted}"/>
+     <TextBlock x:Name="DeveloperCredit" Text="Kerem Özmen tarafından geliştirildi  ·  v2.0.0" Style="{StaticResource Muted}"/>
     </StackPanel>
    </StackPanel>
    <Border x:Name="ActivityBubble" Grid.Column="1" Visibility="Collapsed" CornerRadius="8" BorderThickness="1"
@@ -54,6 +57,7 @@
     </Grid>
    </Border>
    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+    <Button Content="TR / EN" Click="ChangeLanguage" Margin="0,0,10,0" Padding="7,4"/>
     <TextBlock Text="Tema" VerticalAlignment="Center" Margin="0,0,8,0"/>
     <ComboBox x:Name="ThemePicker" Width="108" SelectionChanged="ThemeChanged" AutomationProperties.Name="Tema">
      <ComboBoxItem Content="Sistem" IsSelected="True"/><ComboBoxItem Content="Açık"/><ComboBoxItem Content="Koyu"/>
@@ -143,14 +147,6 @@
         <ComboBoxItem Content="Yalnızca şarkı adı"/>
         <ComboBoxItem Content="Kaynağın orijinal başlığı"/>
        </ComboBox>
-       <TextBlock Text="Metadata ve kapak kaynağı" Style="{StaticResource FieldLabel}"/>
-       <ComboBox x:Name="MetadataPicker" SelectionChanged="MetadataChanged" AutomationProperties.Name="Metadata ve kapak kaynağı">
-        <ComboBoxItem Content="MusicBrainz / Cover Art Archive"/>
-        <ComboBoxItem Content="MusicBrainz, yoksa YouTube görseli"/>
-        <ComboBoxItem Content="Yalnızca kaynak bilgileri ve YouTube görseli"/>
-        <ComboBoxItem Content="spotDL / Spotify metadata (varsayılan)" IsSelected="True"/>
-        <ComboBoxItem Content="spotDL, yoksa MusicBrainz"/>
-       </ComboBox>
        </StackPanel>
        <StackPanel x:Name="VideoPanel" Visibility="Collapsed" Margin="0,12,0,0">
         <Border CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Padding="12">
@@ -227,7 +223,7 @@
            <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBlock Text="{Binding CollectionTitle, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Url, Mode=OneWay}" Margin="0,0,10,0"/>
-            <TextBlock Grid.Column="1" Text="{Binding Status, Mode=OneWay}" FontSize="12" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="{Binding Status, Mode=OneWay, Converter={StaticResource DisplayTranslation}}" FontSize="12" VerticalAlignment="Center"/>
            </Grid>
            <Grid Margin="0,4,0,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -235,7 +231,7 @@
             <TextBlock Grid.Column="1" Text="{Binding QueueProgressText, Mode=OneWay}" Style="{StaticResource Muted}"/>
            </Grid>
            <ProgressBar Value="{Binding QueueProgressValue, Mode=OneWay}" Maximum="100" Height="4" Margin="0,5,0,0" IsIndeterminate="{Binding QueueProgressUnknown, Mode=OneWay}"/>
-           <Button Content="Hataları göster" Click="ShowJobFailures" Visibility="{Binding HasFailures, Mode=OneWay, Converter={StaticResource FailureVisibility}}" HorizontalAlignment="Left" Margin="0,5,0,0" Padding="8,4"/>
+           <Button Content="{Binding Source='Hataları göster',Converter={StaticResource DisplayTranslation}}" Click="ShowJobFailures" Visibility="{Binding HasFailures, Mode=OneWay, Converter={StaticResource FailureVisibility}}" HorizontalAlignment="Left" Margin="0,5,0,0" Padding="8,4"/>
           </StackPanel>
          </Border>
         </DataTemplate>
