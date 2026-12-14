@@ -331,6 +331,25 @@ public partial class MainWindow : Window
             MessageBox.Show(this,ex.Message,"Kuyruğa eklenemedi",MessageBoxButton.OK,MessageBoxImage.Warning);
         }
     }
+    private async void OpenSongSearch(object sender,RoutedEventArgs e)
+    {
+        if(active!=null)return;
+        try
+        {
+            if(string.IsNullOrWhiteSpace(Folder.Text))throw new ArgumentException("Önce kayıt klasörünü seç.");
+            string folder=Path.GetFullPath(Folder.Text.Trim());
+            var dialog=new SongSearchWindow(folder,Pick(FormatPicker),Pick(QualityPicker)){Owner=this};
+            if(dialog.ShowDialog()!=true || dialog.SelectedResult is not SongSearchResult song)return;
+            var job=new Job(song.Url,dialog.AudioFormat,dialog.AudioQuality,folder,false);
+            Engine.Validate(job);
+            Directory.CreateDirectory(folder);
+            job.CollectionTitle=song.Title;
+            jobs.Add(job);SaveFolder();RefreshQueue();
+            // A selected result starts its own single-track job. Existing queued jobs are not started.
+            await RunDownloadsAsync(new[]{job});
+        }
+        catch(Exception ex){Report(ex.Message);MessageBox.Show(this,ex.Message,"Şarkı arama",MessageBoxButton.OK,MessageBoxImage.Warning);}
+    }
     // Offline UI regression test: uses the real controls, AddJobs handler and WPF item layout.
     private void RunQueueSmokeTest()
     {
@@ -443,6 +462,21 @@ public partial class MainWindow : Window
             }
             if(Directory.GetFiles(naming).Length!=2 || SpotifyFiles.CleanName("Normal.mp3")!=null)
                 throw new InvalidOperationException("Mevcut dosyalar korunmadı.");
+            var searchResults=SongSearchResult.Parse("""
+                {"entries":[null,{"id":"AbCdEf123_-","title":"Test parçası","channel":"Test kanal","duration":183.4,"ie_key":"Youtube"},
+                {"id":"AbCdEf123_-","title":"Tekrar"},{"id":"https://evil.example","title":"Geçersiz"},
+                {"id":"ABCDEFGHIJK","title":"Canlı","live_status":"is_live"},
+                {"id":"abcdefghijk","title":"Uzun","duration":3601,"uploader":"Test"}]}
+                """);
+            if(searchResults.Count!=2 || searchResults[0].Duration!="3:03" ||
+                searchResults[0].Url!="https://www.youtube.com/watch?v=AbCdEf123_-" ||
+                searchResults[1].Duration!="1:00:01" || searchResults[1].Channel!="Test" ||
+                SongSearchResult.Parse("{\"entries\":[]}").Count!=0)
+                throw new InvalidOperationException("Şarkı araması sonuç ayrıştırması başarısız.");
+            var searchWindow=new SongSearchWindow(folder,"MP4","720p");
+            if(searchWindow.AudioFormat!="MP3" || searchWindow.AudioQuality!="En iyi")
+                throw new InvalidOperationException("Şarkı araması varsayılan ses ayarları yanlış.");
+            searchWindow.Close();
             var retryArgs=Engine.RetrySpotifyArgs(one,"input.spotdl","s","e","a",2);
             if(retryArgs[1]!="input.spotdl" || retryArgs[retryArgs.IndexOf("--threads")+1]!="1" ||
                retryArgs[retryArgs.IndexOf("--audio")+1]!="youtube")
@@ -492,7 +526,7 @@ public partial class MainWindow : Window
     }
     private void Busy(bool state)
     {
-        AddButton.IsEnabled = RemoveButton.IsEnabled = ClearButton.IsEnabled = UpdateButton.IsEnabled = !state;
+        AddButton.IsEnabled = RemoveButton.IsEnabled = ClearButton.IsEnabled = UpdateButton.IsEnabled = SongSearchButton.IsEnabled = !state;
         StopButton.IsEnabled = state;
         RefreshQueue();
     }

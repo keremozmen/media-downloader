@@ -1,6 +1,6 @@
 # Media Downloader
 
-**v1.1.0 · Windows 10/11 x64 + macOS 13+ (Apple Silicon ve Intel) · Türkçe**
+**Windows v1.2.0 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
 
 Yerel medya indirme ve dönüştürme uygulaması. .NET 10 WPF / Microsoft Fluent arayüzü, açık/koyu tema ve canlı işlem kuyruğu.
 
@@ -10,7 +10,9 @@ Yerel medya indirme ve dönüştürme uygulaması. .NET 10 WPF / Microsoft Fluen
 
 Sürüm sayfasındaki **MediaDownloader.exe** dosyasını indirip çalıştır. Kurulum, Python veya .NET runtime yüklemen gerekmez. İlk çalıştırmada gerekli motorlar resmi GitHub Releases sayfalarından indirilir. EXE dijital olarak imzalanmamıştır; sürümde SHA256.txt sağlanır.
 
-## macOS (ilk sürüm)
+## macOS (v1.1.0, geliştirme geçici olarak duraklatıldı)
+
+[Mac paketlerini v1.1.0 sürümünden indir](https://github.com/keremozmen/media-downloader/releases/tag/v1.1.0). Yeni Windows sürümleri Mac paketlerini değiştirmez.
 
 - Apple Silicon (M1 ve sonrası): `MediaDownloader-macos-arm64.zip`
 - Intel: `MediaDownloader-macos-x86_64.zip`
@@ -19,6 +21,10 @@ Sürüm sayfasındaki **MediaDownloader.exe** dosyasını indirip çalıştır. 
 - SwiftUI arayüzünde ses/video formatları, kalite, klasör seçimi, seri kuyruk, Spotify listeleri (spotDL), loglar ve hata sonrası tekrar kuyruğa alma vardır.
 - Mac ilk sürümünde Windows'a özel DPAPI oturum saklama, gelişmiş TV/codec profilleri, bağımsız Spotify yedek motoru, parça bazında doğrulama/kimlik indeksi ve otomatik eksik parça yeniden denemesi henüz yoktur. Spotify başarı sayısı motorun arşiv raporudur, dosya bazında bağımsız doğrulama değildir. Kaynak erişim hataları ve aynı başlıklı dosyalar sınırlama oluşturabilir.
 - Derleme: `xcrun swiftc -swift-version 5 -parse-as-library -O macOS/MediaDownloader.swift -o MediaDownloader`. GitHub Actions ayrı mimarilerde .app paketler, çevrimdışı argüman testini çalıştırır ve ZIP/SHA-256 oluşturur.
+
+## Windows: Şarkı ara ve indir
+
+Bağlantılar bölümündeki **Şarkı ara ve indir** düğmesini aç. Sanatçı/şarkı adıyla YouTube üzerinde en fazla 15 sonucu listele; başlık, kanal ve süreyi karşılaştır. İstersen Kaynağı aç ile tarayıcıda doğrula. Format ve kaliteyi seç, indirme hakkın olduğunu onayla ve **Seç ve indir** düğmesine bas. Seçili tek parça mevcut kuyruğa eklenip hemen işlenir; diğer bekleyen işler başlamaz. Arama yalnızca metadata okur, oturum bilgisi kullanmaz. Arama sırasında motor gerekirse yüklenir, sonuçlar canlı erişime bağlıdır. Deezer doğrudan ses aktarımı bu sürümde yoktur.
 
 ## Özellikler (Windows)
 

@@ -1,5 +1,11 @@
 # Sürüm geçmişi
 
+## v1.2.0 — Windows şarkı araması
+- Uygulama içinde YouTube başlık/sanatçı araması, 15 sonuç, süre ve kanal bilgisi.
+- Ses biçimi/kalite seçimi, kaynak kontrolü, seçili tek parça için hemen başlatma, arama iptali.
+- Geçersiz ve tekrarlanan arama kimlikleri filtrelenir; çevrimdışı ayrıştırma ve UI varsayılanları test edilir.
+- macOS v1.1.0 korunur; yeni yayın yalnızca Windows için yapılır.
+
 ## v1.1.0 — macOS ilk sürüm
 - Native SwiftUI Mac arayüzü, Apple Silicon ve Intel için ayrı paketler.
 - Homebrew/pipx motor kurulumu, kuyruk, ses/video ayarları, Spotify motor raporu ve loglar.

@@ -24,7 +24,7 @@ internal static class Engine
     }
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.1.0");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.2.0");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
     internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV" or "AVI" or "MPG";
@@ -148,6 +148,33 @@ internal static class Engine
         if(clean.Contains("AudioProviderError",StringComparison.OrdinalIgnoreCase) || clean.Contains("LookupError",StringComparison.OrdinalIgnoreCase) || clean.StartsWith("ERROR:",StringComparison.OrdinalIgnoreCase))
             return clean.Length>700 ? clean[..700] : clean;
         return null;
+    }
+    internal static async Task<IReadOnlyList<SongSearchResult>> SearchSongsAsync(string query,Action<string> status,CancellationToken token)
+    {
+        query=query.Trim();
+        if(query.Length is <2 or >200 || query.Any(char.IsControl))
+            throw new ArgumentException("2–200 karakter arasında bir sanatçı veya şarkı adı gir.");
+        status("Arama motoru kontrol ediliyor…");
+        await InstallAsync(false,status,token,searchOnly:true);
+        status("YouTube sonuçları alınıyor…");
+        string? json=null,error=null;
+        object gate=new();
+        try
+        {
+            await RunProcessAsync(Path.Combine(Tools,"yt-dlp.exe"),new[]{"--ignore-config","--no-colors","--flat-playlist",
+                "--skip-download","--dump-single-json","--socket-timeout","15","--retries","1",
+                "--js-runtimes","deno:"+Path.Combine(Tools,"deno.exe"),"--","ytsearch15:"+query},Tools,line=>{
+                    lock(gate)
+                    {
+                        if(line.TrimStart().StartsWith("{",StringComparison.Ordinal))json=line;
+                        else if(ErrorReason(line) is string reason)error=reason;
+                    }
+                },token,TimeSpan.FromSeconds(55));
+        }
+        catch(OperationCanceledException){throw;}
+        catch(Exception ex){throw new IOException(error??"Arama tamamlanamadı: "+ex.Message);}
+        if(json==null)throw new IOException(error??"Arama sonucu alınamadı.");
+        return SongSearchResult.Parse(json);
     }
     private static async Task RunWebAsync(Job job,Action<string> log,CancellationToken token)
     {
@@ -818,11 +845,12 @@ internal static class Engine
         new Dependency("denoland/deno","latest",n=>n=="deno-x86_64-pc-windows-msvc.zip",new[]{"deno.exe"},true),
         new Dependency("yt-dlp/FFmpeg-Builds","tags/latest",n=>n=="ffmpeg-master-latest-win64-gpl.zip",new[]{"ffmpeg.exe","ffprobe.exe"},true)
     };
-    internal static async Task InstallAsync(bool update, Action<string> log, CancellationToken token)
+    internal static async Task InstallAsync(bool update, Action<string> log, CancellationToken token,bool searchOnly=false)
     {
         Directory.CreateDirectory(Tools);
         foreach (var dep in Dependencies)
         {
+            if(searchOnly && !dep.Names.Contains("yt-dlp.exe") && !dep.Names.Contains("deno.exe"))continue;
             token.ThrowIfCancellationRequested();
             if (!update && dep.Names.All(n=>File.Exists(Path.Combine(Tools,n)) && new FileInfo(Path.Combine(Tools,n)).Length>0)) continue;
             log("Kuruluyor / güncelleniyor: "+dep.Repo);
