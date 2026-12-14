@@ -1,5 +1,10 @@
 # Sürüm geçmişi
 
+## v1.7.1 — Video başlıklarını temizleme
+- Official Audio / Music Video / Lyrics gibi sunum son ekleri katalog eşleştirmesinden ve normal dosya adından çıkarılır.
+- Remix, live, acoustic ve sped-up sürümleri korunur; orijinal başlık seçeneği değişmez.
+- Gerçek video başlığına dayalı çevrimdışı regresyon testi. Mac değişmedi.
+
 ## v1.7.0 — spotDL metadata
 - Web seslerine spotDL save ile metadata-only katalog sorgusu; sanatçı, başlık, albüm ve süre doğrulaması.
 - Spotify albüm kapağı öncelikli, yerel kapak geri dönüşü ve isteğe bağlı MusicBrainz.

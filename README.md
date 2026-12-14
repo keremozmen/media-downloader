@@ -1,6 +1,6 @@
 # Media Downloader
 
-**Windows v1.7.0 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
+**Windows v1.7.1 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
 
 Yerel medya indirme ve dönüştürme uygulaması. .NET 10 WPF / Microsoft Fluent arayüzü, açık/koyu tema ve canlı işlem kuyruğu.
 
@@ -41,6 +41,8 @@ MusicBrainz ve Cover Art Archive web seslerinde alternatif metadata ve kapak kay
 [MusicBrainz API](https://musicbrainz.org/doc/MusicBrainz_API) · [Cover Art Archive API](https://musicbrainz.org/doc/Cover_Art_Archive/API)
 
 ## spotDL metadata (Windows, varsayılan)
+
+YouTube başlıklarındaki sondaki `(Official Audio)`, `(Official Music Video)`, `[Lyrics]` gibi sunum etiketleri katalog sorgusundan ve normal şarkı adından çıkarılır. Orijinal başlık isimlendirme seçeneği bunları korur. Remix, canlı, akustik ve diğer müzikal sürüm belirteçleri korunur; süre ve sanatçı kontrolleri değişmez.
 
 Web sesleri ve YouTube araması için spotDL metadata sorgusu artık varsayılandır. Mevcut spotDL motorunun `save` işlemi sanatçı ve başlıkla katalog bilgisi alır; ses yeniden indirilmez. Spotify parça bağlantısı, sanatçı, başlık, varsa albüm ve gerçek ses süresi (±5 saniye) eşleşirse kapak ve albüm/tarih/ISRC etiketleri kullanılır. FFprobe gömülü kapağı doğrular. Eşleşme yoksa yerel kapak denenir; ayrıca isteğe bağlı MusicBrainz geri dönüşü vardır. Varsayılan mod YouTube küçük resmini gömmez. Spotify erişimi reddedilirse işlem kapaksız devam eder; erişim kısıtlaması aşılmaz. Bu özelliği yalnızca ses ve görseli kullanma hakkınız olduğunda kullanın. Eski metadata tercihi bu sürümde spotDL varsayılanına sıfırlanır; sonraki tercihler saklanır. SpotDL sürümü ve katalog erişimine bağlıdır.
 

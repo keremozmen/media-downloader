@@ -27,6 +27,20 @@ internal sealed record AudioMetadata(string Artist,string Title,string SourceTit
             .Select(v=>v.GetString()?.Trim()).Where(v=>!string.IsNullOrWhiteSpace(v)));
         return result.Length==0?null:result;
     }
+    // Only remove labels describing the video presentation, not musical versions.
+    // Preserve remix, live, acoustic, instrumental, sped-up and remaster qualifiers.
+    private const string PresentationLabel=@"(?:(?:official\s+)?(?:music\s+video|audio|video|lyric\s+video|lyrics\s+video|visualizer|visualiser)|official\s+lyrics|lyrics|resm[iİıî]\s+(?:klip|video|ses))";
+    internal static string CleanWebTitle(string title)
+    {
+        string clean=title.Trim();
+        for(int i=0;i<4;i++)
+        {
+            string next=Regex.Replace(clean,@"\s*(?:\(\s*"+PresentationLabel+@"\s*\)|\[\s*"+PresentationLabel+@"\s*\]|\s+[-–—|]\s+"+PresentationLabel+@")\s*$","",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant).Trim();
+            if(next.Length==0||next==clean)break;
+            clean=next;
+        }
+        return clean;
+    }
     internal static AudioMetadata FromWeb(JsonElement data,string fallbackTitle,string? fallbackChannel=null)
     {
         string raw=Field(data,"title")??fallbackTitle;
@@ -46,7 +60,7 @@ internal sealed record AudioMetadata(string Artist,string Title,string SourceTit
         title??=raw;
         if(title.StartsWith(artist+" - ",StringComparison.OrdinalIgnoreCase))
             title=title[(artist.Length+3)..].Trim();
-        return new AudioMetadata(artist,string.IsNullOrWhiteSpace(title)?raw:title,raw,Field(data,"album"));
+        return new AudioMetadata(artist,CleanWebTitle(string.IsNullOrWhiteSpace(title)?raw:title),raw,Field(data,"album"));
     }
     internal static AudioMetadata FromSpotify(JsonElement data,string fallback)
     {

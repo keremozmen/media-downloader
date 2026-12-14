@@ -687,6 +687,25 @@ public partial class MainWindow : Window
             const string spotCatalog="""
                 [{"url":"https://open.spotify.com/track/2nhl9Eyda6d2Snj0wWWsyy","song_id":"2nhl9Eyda6d2Snj0wWWsyy","name":"Track","artists":["Artist"],"album_name":"Album","duration":180,"date":"2026-01-01","cover_url":"https://i.scdn.co/image/test"}]
                 """;
+            using(var videoTitle=System.Text.Json.JsonDocument.Parse("""
+                {"title":"Olası - Yine Sev Beni (Official Audio)","channel":"Olası"}
+                """))
+            {
+                var fromVideo=AudioMetadata.FromWeb(videoTitle.RootElement,"fallback");
+                if(fromVideo.Artist!="Olası"||fromVideo.Title!="Yine Sev Beni"||
+                    SpotdlCatalog.Query(fromVideo)!="Olası - Yine Sev Beni"||
+                    fromVideo.FileName(AudioNaming.ArtistTitle,".mp3")!="Olası - Yine Sev Beni.mp3"||
+                    fromVideo.FileName(AudioNaming.SourceTitle,".mp3")!="Olası - Yine Sev Beni (Official Audio).mp3")
+                    throw new InvalidOperationException("Video başlığı ayrıştırma testi başarısız.");
+            }
+            if(AudioMetadata.CleanWebTitle("Track (Official Music Video)")!="Track"||
+                AudioMetadata.CleanWebTitle("Track [Official Audio] [Lyrics]")!="Track"||
+                AudioMetadata.CleanWebTitle("Track (Live) (Official Video)")!="Track (Live)"||
+                AudioMetadata.CleanWebTitle("Track (Remix)")!="Track (Remix)"||
+                AudioMetadata.CleanWebTitle("Track (Sped Up)")!="Track (Sped Up)"||
+                AudioMetadata.CleanWebTitle("Track (Acoustic)")!="Track (Acoustic)"||
+                SpotdlCatalog.Select(spotCatalog,original with {Title="Track (Official Audio)"},181)==null)
+                throw new InvalidOperationException("Video etiketi veya müzikal sürüm ayrımı başarısız.");
             var exact=SpotdlCatalog.Select(spotCatalog,original,181);
             if(exact==null||SpotdlCatalog.Apply(original,exact.Value).Album!="Album"||
                 SpotdlCatalog.Select(spotCatalog,original,190)!=null||

@@ -14,7 +14,7 @@ internal static class SpotdlCatalog
     internal static string? Query(AudioMetadata tags)
     {
         if(string.IsNullOrWhiteSpace(tags.Artist)||tags.Artist=="Bilinmeyen sanatçı"||string.IsNullOrWhiteSpace(tags.Title))return null;
-        string q=tags.Artist.Trim()+" - "+tags.Title.Trim();
+        string q=tags.Artist.Trim()+" - "+AudioMetadata.CleanWebTitle(tags.Title);
         // Do not interpret untrusted media tags as links, options, files or spotDL directives.
         if(q.Length>350||q.StartsWith('-')||q.Any(char.IsControl)||q.Contains('|')||q.Contains(':')||
             q.Contains('/')||q.Contains('\\')||q.Contains(".spotdl",StringComparison.OrdinalIgnoreCase))return null;
@@ -36,7 +36,7 @@ internal static class SpotdlCatalog
             string? url=QueueProgress.Str(t,"url");
             if(url==null||!Engine.IsSpotifyTrack(url))return false;
             var candidate=AudioMetadata.FromSpotify(t,"");
-            if(Norm(candidate.Artist)!=Norm(tags.Artist)||Norm(candidate.Title)!=Norm(tags.Title))return false;
+            if(Norm(candidate.Artist)!=Norm(tags.Artist)||Norm(candidate.Title)!=Norm(AudioMetadata.CleanWebTitle(tags.Title)))return false;
             if(!string.IsNullOrWhiteSpace(tags.Album)&&!string.IsNullOrWhiteSpace(candidate.Album)&&
                 Norm(candidate.Album)!=Norm(tags.Album))return false;
             return double.TryParse(QueueProgress.Str(t,"duration"),NumberStyles.Float,CultureInfo.InvariantCulture,out double length)
