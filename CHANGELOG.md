@@ -1,5 +1,10 @@
 # Sürüm geçmişi
 
+## v1.7.0 — spotDL metadata
+- Web seslerine spotDL save ile metadata-only katalog sorgusu; sanatçı, başlık, albüm ve süre doğrulaması.
+- Spotify albüm kapağı öncelikli, yerel kapak geri dönüşü ve isteğe bağlı MusicBrainz.
+- Eski metadata seçimi yeni varsayılana sıfırlanır. Mac değişmedi.
+
 ## v1.6.1 — Katalog erişimi ve yerel kapak onarımı
 - MusicBrainz 503/429 için sınırlı tekrar ve Retry-After bekleme süresi; katalog yokluğu ile servis hatası ayrı loglanır.
 - Mevcut MP3/M4A/FLAC dosyalarına yerel kapak ekleme; FFprobe kontrolü, orijinal yedeği ve yeniden kodlamadan etiketleme.

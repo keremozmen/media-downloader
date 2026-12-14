@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 
 namespace MediaDownloader;
 
-internal enum MetadataSource { MusicBrainzOnly, MusicBrainzThenYoutube, YoutubeOnly }
+internal enum MetadataSource { MusicBrainzOnly, MusicBrainzThenYoutube, YoutubeOnly, SpotdlOnly, SpotdlThenMusicBrainz }
 internal sealed record CatalogMatch(AudioMetadata Tags,IReadOnlyList<string> Covers);
 
 internal static class MusicBrainzMetadata
@@ -21,7 +21,7 @@ internal static class MusicBrainzMetadata
     private static DateTime nextRequest=DateTime.MinValue;
     static MusicBrainzMetadata()
     {
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.6.1 (+https://github.com/keremozmen/media-downloader)");
+        Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.7.0 (+https://github.com/keremozmen/media-downloader)");
         Http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
     }
     private static string? S(JsonElement e,string key)=>e.ValueKind==JsonValueKind.Object?QueueProgress.Str(e,key):null;

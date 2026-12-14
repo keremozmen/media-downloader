@@ -24,7 +24,7 @@ internal static class Engine
     }
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.6.1");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.7.0");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
     internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV" or "AVI" or "MPG";
@@ -245,11 +245,27 @@ internal static class Engine
             string extension=Path.GetExtension(source);
             bool supportsCover=job.Format is "MP3" or "M4A" or "FLAC";
             string? cover=null;
-            string? cached=null;
-            if(supportsCover)
+            bool useSpotdl=job.Metadata is MetadataSource.SpotdlOnly or MetadataSource.SpotdlThenMusicBrainz;
+            ArtworkIdentity? identity=null;
+            if(supportsCover||useSpotdl)identity=await ReadArtworkIdentityAsync(source,tags,token);
+            if(useSpotdl)
             {
-                var identity=await ReadArtworkIdentityAsync(source,tags,token);
-                cached=LocalArtwork.Find(identity);
+                var found=await LookupSpotdlCatalogAsync(tags,identity?.Seconds??0,stage,log,token);
+                if(found is JsonElement track)
+                {
+                    tags=SpotdlCatalog.Apply(tags,track);
+                    log("spotDL: Spotify parçası eşleşti.");
+                    if(supportsCover)
+                    {
+                        cover=await TryCoverAsync(track,stage,log,token);
+                        if(cover!=null)log("spotDL: albüm kapağı alındı.");
+                        else log("spotDL: eşleşen parçanın kapak görseli alınamadı.");
+                    }
+                }
+            }
+            if(supportsCover&&cover==null&&identity!=null)
+            {
+                string? cached=LocalArtwork.Find(identity);
                 if(cached!=null)
                 {
                     cover=Path.Combine(stage,"local-cover-"+Guid.NewGuid().ToString("N")+".jpg");
@@ -257,7 +273,7 @@ internal static class Engine
                     log("Yerel albüm kapağı eşleşti.");
                 }
             }
-            if(job.Metadata!=MetadataSource.YoutubeOnly&&cover==null)
+            if((job.Metadata is MetadataSource.MusicBrainzOnly or MetadataSource.MusicBrainzThenYoutube or MetadataSource.SpotdlThenMusicBrainz)&&cover==null)
             {
                 double? seconds=metadata.ValueKind==JsonValueKind.Object&&
                     double.TryParse(QueueProgress.Str(metadata,"duration"),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double duration)&&
@@ -272,7 +288,7 @@ internal static class Engine
                 }
                 else log("Katalog etiketi alınamadı; kaynak etiketleri korunuyor.");
             }
-            if(supportsCover&&cover==null&&job.Metadata!=MetadataSource.MusicBrainzOnly)
+            if(supportsCover&&cover==null&&(job.Metadata is MetadataSource.MusicBrainzThenYoutube or MetadataSource.YoutubeOnly))
                 cover=await TryWebCoverAsync(AudioMetadata.CoverCandidates(url,metadata),stage,log,token);
             if(supportsCover&&cover==null)log("Albüm kapağı bulunamadı. Mevcut dosyaya Kapak ekle / düzelt ile kendi görselini ekleyebilirsin.");
             string tagged=Path.Combine(stage,"tagged-"+Guid.NewGuid().ToString("N")+extension);
@@ -310,6 +326,26 @@ internal static class Engine
             }
             catch{}
         }
+    }
+    private static async Task<JsonElement?> LookupSpotdlCatalogAsync(AudioMetadata tags,double seconds,string stage,Action<string> log,CancellationToken token)
+    {
+        string? query=SpotdlCatalog.Query(tags);
+        if(query==null||seconds<=0){log("spotDL: doğrulanabilir sanatçı, başlık veya süre yok.");return null;}
+        string save=Path.Combine(stage,"catalog-"+Guid.NewGuid().ToString("N")+".spotdl");
+        try
+        {
+            log("spotDL metadata: "+query);
+            // Metadata-only lookup. No second audio download, cookies, or access-control workarounds.
+            await RunProcessAsync(Path.Combine(Tools,"spotdl.exe"),SpotdlCatalog.SaveArgs(query,save,Path.Combine(Tools,"ffmpeg.exe")),
+                stage,_=>{},token,TimeSpan.FromSeconds(45));
+            if(!File.Exists(save)||new FileInfo(save).Length>4_000_000){log("spotDL: katalog sonucu alınamadı.");return null;}
+            var match=SpotdlCatalog.Select(await File.ReadAllTextAsync(save,token),tags,seconds);
+            if(match==null)log("spotDL: sanatçı, şarkı, albüm ve süre ile kesin eşleşme bulunamadı.");
+            return match;
+        }
+        catch(OperationCanceledException){throw;}
+        catch(Exception ex){log("spotDL metadata alınamadı: "+ex.Message);return null;}
+        finally{try{File.Delete(save);}catch{}}
     }
     private static async Task<ArtworkIdentity> ReadArtworkIdentityAsync(string path,AudioMetadata? known,CancellationToken token)
     {

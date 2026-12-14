@@ -1,0 +1,54 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace MediaDownloader;
+
+internal static class SpotdlCatalog
+{
+    private static string Norm(string s)=>Regex.Replace(s.Normalize(NormalizationForm.FormKC).ToUpperInvariant(),@"[^\p{L}\p{N}]+"," ").Trim();
+    internal static string? Query(AudioMetadata tags)
+    {
+        if(string.IsNullOrWhiteSpace(tags.Artist)||tags.Artist=="Bilinmeyen sanatçı"||string.IsNullOrWhiteSpace(tags.Title))return null;
+        string q=tags.Artist.Trim()+" - "+tags.Title.Trim();
+        // Do not interpret untrusted media tags as links, options, files or spotDL directives.
+        if(q.Length>350||q.StartsWith('-')||q.Any(char.IsControl)||q.Contains('|')||q.Contains(':')||
+            q.Contains('/')||q.Contains('\\')||q.Contains(".spotdl",StringComparison.OrdinalIgnoreCase))return null;
+        return q;
+    }
+    internal static List<string> SaveArgs(string query,string output,string ffmpeg)=>new()
+    {
+        "save",query,"--save-file",output,"--ffmpeg",ffmpeg,"--threads","1","--max-retries","1",
+        "--headless","--simple-tui","--lyrics"
+    };
+    internal static JsonElement? Select(string json,AudioMetadata tags,double seconds)
+    {
+        if(!double.IsFinite(seconds)||seconds<=0)return null;
+        using var doc=JsonDocument.Parse(json);
+        if(doc.RootElement.ValueKind!=JsonValueKind.Array)return null;
+        var matches=doc.RootElement.EnumerateArray().Where(t=>
+        {
+            if(t.ValueKind!=JsonValueKind.Object)return false;
+            string? url=QueueProgress.Str(t,"url");
+            if(url==null||!Engine.IsSpotifyTrack(url))return false;
+            var candidate=AudioMetadata.FromSpotify(t,"");
+            if(Norm(candidate.Artist)!=Norm(tags.Artist)||Norm(candidate.Title)!=Norm(tags.Title))return false;
+            if(!string.IsNullOrWhiteSpace(tags.Album)&&!string.IsNullOrWhiteSpace(candidate.Album)&&
+                Norm(candidate.Album)!=Norm(tags.Album))return false;
+            return double.TryParse(QueueProgress.Str(t,"duration"),NumberStyles.Float,CultureInfo.InvariantCulture,out double length)
+                &&double.IsFinite(length)&&length>0&&Math.Abs(length-seconds)<=5;
+        }).GroupBy(t=>Engine.SpotifyId(QueueProgress.Str(t,"url")),StringComparer.Ordinal).Select(g=>g.First()).ToArray();
+        return matches.Length==1?matches[0].Clone():null;
+    }
+    internal static AudioMetadata Apply(AudioMetadata original,JsonElement track)
+    {
+        var found=AudioMetadata.FromSpotify(track,original.Title);
+        return original with {Artist=found.Artist,Title=found.Title,Album=found.Album??original.Album,
+            Date=QueueProgress.Str(track,"date")??QueueProgress.Str(track,"year"),
+            Isrc=QueueProgress.Str(track,"isrc")};
+    }
+}

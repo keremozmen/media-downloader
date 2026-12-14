@@ -1,6 +1,6 @@
 # Media Downloader
 
-**Windows v1.6.1 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
+**Windows v1.7.0 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
 
 Yerel medya indirme ve dönüştürme uygulaması. .NET 10 WPF / Microsoft Fluent arayüzü, açık/koyu tema ve canlı işlem kuyruğu.
 
@@ -34,11 +34,15 @@ YouTube/web sesleri için motorun gerçek parça/sanatçı metadata bilgisi önc
 
 ## MusicBrainz ve Cover Art Archive (Windows)
 
-Yeni web sesleri için varsayılan metadata kaynağı MusicBrainz, kapak kaynağı Cover Art Archive'dır. Çıktı ayarlarında YouTube görseline geri dönüşü veya yalnızca kaynak bilgisini seçebilirsin. Ayar kuyruğa eklenirken kaydedilir; Spotify bağlantıları mevcut kendi metadata akışını kullanır. Arama sonuçlarının önizlemeleri hâlâ YouTube küçük resimleridir.
+MusicBrainz ve Cover Art Archive web seslerinde alternatif metadata ve kapak kaynağıdır. Çıktı ayarlarında YouTube görseline geri dönüşü veya yalnızca kaynak bilgisini seçebilirsin. Ayar kuyruğa eklenirken kaydedilir; Spotify bağlantıları mevcut kendi metadata akışını kullanır. Arama sonuçlarının önizlemeleri hâlâ YouTube küçük resimleridir.
 
 Şarkı ve sanatçı eşleşmesi tam olmalı, süre mevcutsa en fazla 5 saniye farklı olabilir. Birden fazla olası kayıt varsa kaynak etiketleri korunur; birden fazla albüm varsa ve kaynak albüm belirtmemişse yanlış kapak atamamak için kapak seçilmez. Tek albüm eşleşmesinde Cover Art Archive 500 piksel ön kapak denenir. Albüm, tarih ve tekil ISRC mevcutsa eklenir. Bu eşleştirme ses parmak izi doğrulaması değildir; tüm kayıtlar katalogda bulunmaz. MusicBrainz istekleri saniyede en fazla bir olacak şekilde sıralanır; anahtar gerekmez. Aranan sanatçı ve parça adı MusicBrainz'e, eşleşen yayın kimliği kapak servisine gönderilir. Kapak görselleri kendi kullanım haklarına tabidir. Eşleşme ya da bağlantı hatası indirmeyi engellemez. Önceden oluşturulmuş dosyalar değişmez.
 
 [MusicBrainz API](https://musicbrainz.org/doc/MusicBrainz_API) · [Cover Art Archive API](https://musicbrainz.org/doc/Cover_Art_Archive/API)
+
+## spotDL metadata (Windows, varsayılan)
+
+Web sesleri ve YouTube araması için spotDL metadata sorgusu artık varsayılandır. Mevcut spotDL motorunun `save` işlemi sanatçı ve başlıkla katalog bilgisi alır; ses yeniden indirilmez. Spotify parça bağlantısı, sanatçı, başlık, varsa albüm ve gerçek ses süresi (±5 saniye) eşleşirse kapak ve albüm/tarih/ISRC etiketleri kullanılır. FFprobe gömülü kapağı doğrular. Eşleşme yoksa yerel kapak denenir; ayrıca isteğe bağlı MusicBrainz geri dönüşü vardır. Varsayılan mod YouTube küçük resmini gömmez. Spotify erişimi reddedilirse işlem kapaksız devam eder; erişim kısıtlaması aşılmaz. Bu özelliği yalnızca ses ve görseli kullanma hakkınız olduğunda kullanın. Eski metadata tercihi bu sürümde spotDL varsayılanına sıfırlanır; sonraki tercihler saklanır. SpotDL sürümü ve katalog erişimine bağlıdır.
 
 ## Mevcut dosyaya kapak ekleme
 

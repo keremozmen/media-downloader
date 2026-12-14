@@ -57,8 +57,8 @@ public partial class MainWindow : Window
     private readonly System.Text.StringBuilder fullLog = new();
     private static readonly string SettingsPath = Path.Combine(Engine.Root, "folder.txt");
     private static readonly string NamingPath = Path.Combine(Engine.Root,"audio-naming.txt");
-    private static readonly string MetadataPath=Path.Combine(Engine.Root,"metadata-source.txt");
-    private MetadataSource SelectedMetadata => (MetadataSource)Math.Clamp(MetadataPicker.SelectedIndex,0,2);
+    private static readonly string MetadataPath=Path.Combine(Engine.Root,"metadata-source-v2.txt");
+    private MetadataSource SelectedMetadata => (MetadataSource)(MetadataPicker.SelectedIndex<0?3:Math.Clamp(MetadataPicker.SelectedIndex,0,4));
     private void MetadataChanged(object sender,SelectionChangedEventArgs e)
     {
         if(!ready||App.IsSmokeTest)return;
@@ -682,7 +682,20 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Yerel kapak eşleşme testi başarısız.");
             MetadataPicker.SelectedIndex=1;
             if(SelectedMetadata!=MetadataSource.MusicBrainzThenYoutube)throw new InvalidOperationException("Metadata kaynağı seçimi yanlış.");
-            MetadataPicker.SelectedIndex=0;
+            MetadataPicker.SelectedIndex=3;
+            if(SelectedMetadata!=MetadataSource.SpotdlOnly)throw new InvalidOperationException("spotDL varsayılan seçimi yanlış.");
+            const string spotCatalog="""
+                [{"url":"https://open.spotify.com/track/2nhl9Eyda6d2Snj0wWWsyy","song_id":"2nhl9Eyda6d2Snj0wWWsyy","name":"Track","artists":["Artist"],"album_name":"Album","duration":180,"date":"2026-01-01","cover_url":"https://i.scdn.co/image/test"}]
+                """;
+            var exact=SpotdlCatalog.Select(spotCatalog,original,181);
+            if(exact==null||SpotdlCatalog.Apply(original,exact.Value).Album!="Album"||
+                SpotdlCatalog.Select(spotCatalog,original,190)!=null||
+                SpotdlCatalog.Select(spotCatalog,original with {Title="Track (Remix)"},180)!=null||
+                SpotdlCatalog.Select(spotCatalog,original with {Artist="Wrong"},180)!=null||
+                SpotdlCatalog.Query(original with {Title="https://example.com"})!=null||
+                SpotdlCatalog.SaveArgs("Artist - Track","out.spotdl","ffmpeg.exe")[0]!="save"||
+                SpotdlCatalog.SaveArgs("Artist - Track","out.spotdl","ffmpeg.exe").Contains("--preload"))
+                throw new InvalidOperationException("spotDL metadata-only eşleştirme testi başarısız.");
             AudioNamingPicker.SelectedIndex=2;
             if(SelectedNaming!=AudioNaming.TitleOnly)throw new InvalidOperationException("İsimlendirme seçimi yanlış.");
             AudioNamingPicker.SelectedIndex=0;
@@ -901,7 +914,7 @@ public sealed class Job : INotifyPropertyChanged
     public string? ManualSource { get; }
     internal string? CookieFile { get; set; }
     internal AudioNaming Naming {get;set;}=AudioNaming.ArtistTitle;
-    internal MetadataSource Metadata {get;set;}=MetadataSource.MusicBrainzOnly;
+    internal MetadataSource Metadata {get;set;}=MetadataSource.SpotdlOnly;
     internal SongSearchResult? SearchMetadata {get;set;}
     public string Details => $"{Source}  ·  {Format}  ·  {Quality}" + (Video==null?"":$"  ·  {Video.Codec}  ·  {Video.Fps} FPS  ·  {Video.AudioCodec}");
     private string status = "Bekliyor", collectionTitle = "Bağlantı", currentTitle = "—", transferText = "Bekliyor";
