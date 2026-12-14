@@ -1,6 +1,6 @@
 # Media Downloader
 
-**Windows v1.8.2 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
+**Windows v1.8.3 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
 
 Yerel medya indirme ve dönüştürme uygulaması. .NET 10 WPF / Microsoft Fluent arayüzü, açık/koyu tema ve canlı işlem kuyruğu.
 
@@ -59,6 +59,8 @@ v1.8.1: Sol ayar paneli kapalı seçim kutuları ve metin alanları üzerinde de
 Arama kuyruğunda ardışık en fazla beş uygun parçanın spotDL metadata sorgusu tek süreçte hazırlanır. İlk ses aktarımıyla eşzamanlı başlar; her sonuç gerçek dosyanın sanatçı, başlık, albüm ve süresine göre tekrar doğrulanır. Toplu sorgu eksikse gerektiğinde tek parça sorgusu kullanılır. İndirme iptalinde metadata süreci de durur; katalog çıktısı oturum bitince silinir. Hız artışı ağ ve servis durumuna bağlıdır. Başlık yanındaki kompakt ilerleme göstergesi ve hareketli indirme oku yalnızca indirme sürecinde animasyon gösterir (Windows animasyon tercihi dikkate alınır). Liste kaydırmaları piksel bazlıdır; log paneli kapalıyken metin kontrolü güncellenmez. Kapak ekle/düzelt ve eski dosya adı temizleme düğmeleri ana ekrandan kaldırıldı.
 
 ## Windows arayüzü
+
+v1.8.3: Çıktı ayarları sadeleştirildi. Ses dosyası isimlendirme ve metadata seçenekleri yalnızca ses modunda görünür; mod değişimlerinde tercihler korunur. YouTube oturumu ve oynatma listesi seçeneği her iki modda kalır. Başlığa geliştirici bilgisi eklendi.
 
 Seçilen şarkılar kuyruğa eklenince arama sonuçları kapanır. Sonuçlar düğmesiyle yeniden açılır. Kuyrukta başlık, format, durum ve tek ilerleme çubuğu gösterilir; ayrıntılı işlem günlüğü başlangıçta kapalıdır, tıklayarak açılır.
 

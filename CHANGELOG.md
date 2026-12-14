@@ -1,5 +1,10 @@
 # Sürüm geçmişi
 
+## v1.8.3 — Sade çıktı ayarları
+- Gereksiz açıklamalar kaldırıldı; ses dosyası ayarları video modunda tamamen gizlenir.
+- Ses tercihleri mod değişimlerinde korunur; ortak oturum ve liste kontrolleri görünür kalır.
+- Başlıkta geliştirici bilgisi; çevrimdışı arayüz regresyon testi. Mac değişmedi.
+
 ## v1.8.2 — Metadata aday tanılaması
 - Tam kayıt eşleşmesi öncelikli; tekil, süre ve sanatçı doğrulamalı remaster adayında yalnızca kapak geri dönüşü.
 - Katalog adaylarının başlık, albüm ve süre farkları loglanır; kaynak etiketleri korunur.

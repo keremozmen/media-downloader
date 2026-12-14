@@ -31,7 +31,7 @@
     <Image Source="Assets/MediaDownloader.ico" Width="54" Height="54" Margin="0,0,13,0" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Media Downloader logosu"/>
     <StackPanel>
      <TextBlock Text="Media Downloader" FontWeight="SemiBold" FontSize="27"/>
-     <TextBlock Text="MEDYA İNDİRME MERKEZİ  ·  v1.8.2" Style="{StaticResource Muted}"/>
+     <TextBlock x:Name="DeveloperCredit" Text="Kerem Özmen tarafından geliştirildi  ·  v1.8.3" Style="{StaticResource Muted}"/>
     </StackPanel>
    </StackPanel>
    <Border x:Name="ActivityBubble" Grid.Column="1" Visibility="Collapsed" CornerRadius="8" BorderThickness="1"
@@ -135,6 +135,7 @@
          <ComboBox x:Name="QualityPicker" AutomationProperties.Name="Kalite veya çözünürlük"/>
         </StackPanel>
        </Grid>
+       <StackPanel x:Name="AudioOptionsPanel">
        <TextBlock Text="Ses dosyası isimlendirme" Style="{StaticResource FieldLabel}"/>
        <ComboBox x:Name="AudioNamingPicker" SelectionChanged="AudioNamingChanged" AutomationProperties.Name="Ses dosyası isimlendirme">
         <ComboBoxItem Content="Sanatçı - Şarkı" IsSelected="True"/>
@@ -142,8 +143,7 @@
         <ComboBoxItem Content="Yalnızca şarkı adı"/>
         <ComboBoxItem Content="Kaynağın orijinal başlığı"/>
        </ComboBox>
-       <TextBlock Text="Yeni ses dosyalarına uygulanır. Aynı isim varsa numara eklenir." Style="{StaticResource Muted}" Margin="0,5,0,0"/>
-       <TextBlock Text="Metadata ve kapak kaynağı (web sesleri)" Style="{StaticResource FieldLabel}"/>
+       <TextBlock Text="Metadata ve kapak kaynağı" Style="{StaticResource FieldLabel}"/>
        <ComboBox x:Name="MetadataPicker" SelectionChanged="MetadataChanged" AutomationProperties.Name="Metadata ve kapak kaynağı">
         <ComboBoxItem Content="MusicBrainz / Cover Art Archive"/>
         <ComboBoxItem Content="MusicBrainz, yoksa YouTube görseli"/>
@@ -151,15 +151,13 @@
         <ComboBoxItem Content="spotDL / Spotify metadata (varsayılan)" IsSelected="True"/>
         <ComboBoxItem Content="spotDL, yoksa MusicBrainz"/>
        </ComboBox>
-       <TextBlock Text="Eşleşmeyen albümler kapaksız kalabilir. Kapakları kullanım haklarına uygun kullanın." Style="{StaticResource Muted}" Margin="0,5,0,0"/>
+       </StackPanel>
        <StackPanel x:Name="VideoPanel" Visibility="Collapsed" Margin="0,12,0,0">
         <Border CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Padding="12">
          <StackPanel>
           <TextBlock Text="Video uyumluluğu" FontSize="16" FontWeight="SemiBold"/>
-          <TextBlock Text="Eski TV için bir profil seç veya tüm ayarları elle değiştir." Style="{StaticResource Muted}" Margin="0,4,0,8"/>
-          <ComboBox x:Name="VideoPreset" SelectionChanged="VideoPresetChanged" AutomationProperties.Name="Video hazır profili"/>
+          <ComboBox Margin="0,6,0,0" x:Name="VideoPreset" SelectionChanged="VideoPresetChanged" AutomationProperties.Name="Video hazır profili"/>
           <CheckBox x:Name="EncodeVideo" Content="FFmpeg ile yeniden kodla" IsChecked="True" Margin="0,10,0,0"/>
-          <TextBlock Text="Kapalıysa yalnızca format ve çözünürlük uygulanır." Style="{StaticResource Muted}" Margin="0,4,0,0"/>
           <StackPanel IsEnabled="{Binding IsChecked, ElementName=EncodeVideo}">
            <TextBlock Text="Video codec" Style="{StaticResource FieldLabel}"/>
            <ComboBox x:Name="VideoCodec" SelectionChanged="VideoCodecChanged" AutomationProperties.Name="Video codec"/>
@@ -184,19 +182,17 @@
            </Grid>
            <TextBlock Text="Ses kanalları" Style="{StaticResource FieldLabel}"/>
            <ComboBox x:Name="VideoChannels" AutomationProperties.Name="Video ses kanalları"/>
-           <TextBlock Text="8-bit 4:2:0, H.264, AAC stereo ve 25/30 FPS eski TV'ler için iyi başlangıçtır. Profil seçildikten sonra değerler değiştirilebilir." Style="{StaticResource Muted}" Margin="0,10,0,0"/>
           </StackPanel>
          </StackPanel>
         </Border>
        </StackPanel>
        <TextBlock Text="YouTube oturumu (isteğe bağlı)" Style="{StaticResource FieldLabel}"/>
        <WrapPanel Margin="0,0,0,4">
-        <Button Content="Oturum dosyasını kaydet / değiştir" Click="SelectCookieFile" Padding="8,5"/>
+        <Button Content="Oturum dosyası seç / değiştir" Click="SelectCookieFile" Padding="8,5"/>
         <Button Content="Kaldır" Click="ClearCookieFile" Margin="6,0,0,0" Padding="8,5"/>
        </WrapPanel>
-       <TextBlock x:Name="CookieStatus" Text="Oturum dosyası seçilmedi." Style="{StaticResource Muted}"/>
+       <TextBlock x:Name="CookieStatus" Text="Oturum yok" Style="{StaticResource Muted}"/>
        <CheckBox x:Name="Playlist" Content="YouTube oynatma listesinin tamamını indir" IsChecked="True" Margin="0,15,0,10"/>
-       <TextBlock x:Name="QualityHint" Text="Çıkış formatı kaynak kalitesini artırmaz." Style="{StaticResource Muted}"/>
       </StackPanel>
      </Border>
      <Border Style="{StaticResource Card}">

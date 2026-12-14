@@ -50,7 +50,8 @@ public partial class MainWindow : Window
     private void RefreshCookieStatus()
     {
         hasStoredSession=SessionVault.Exists;
-        CookieStatus.Text=hasStoredSession?"Oturum kayıtlı (Windows hesabına bağlı şifreli kopya).":"Oturum dosyası seçilmedi.";
+        CookieStatus.Text=hasStoredSession?"Oturum kayıtlı":"Oturum yok";
+        CookieStatus.ToolTip=hasStoredSession?"Windows hesabına bağlı şifreli yerel kopya.":null;
     }
     private Job? activityJob;
     private int activityPosition, activityTotal;
@@ -117,15 +118,14 @@ public partial class MainWindow : Window
         bool video = Engine.IsVideo(format);
         bool lossless = format is "FLAC" or "WAV";
         VideoPanel.Visibility = video ? Visibility.Visible : Visibility.Collapsed;
-        AudioNamingPicker.IsEnabled=!video;MetadataPicker.IsEnabled=!video;
+        AudioOptionsPanel.Visibility=video?Visibility.Collapsed:Visibility.Visible;
         if (video) SetVideoFormat(format);
         FormatLabel.Text = video ? "Video formatı" : "Ses formatı";
         QualityLabel.Text = video ? "Maks. çözünürlük" : "Ses kalitesi";
         QualityPicker.ItemsSource = video ? new[] {"En iyi", "4320p", "2160p", "1440p", "1080p", "720p", "576p", "480p", "360p", "240p", "144p"} :
             lossless ? new[] {"En iyi"} : new[] {"En iyi", "320 kbps", "256 kbps", "192 kbps", "128 kbps"};
         QualityPicker.SelectedIndex = 0;
-        QualityHint.Text = video ? "Çözünürlük üst sınırdır. Yeniden kodlama seçiliyse FPS ve codec kesin çıktı hedefidir; işlem daha uzun sürebilir." :
-            "Spotify, eşleşen YouTube sesini kullanır. WAV / FLAC dönüşümü kaynak kalitesini artırmaz.";
+        QualityPicker.ToolTip = video ? "Çözünürlük üst sınırdır." : "Çıkış formatı kaynak kalitesini artırmaz.";
     }
     private static string Pick(ComboBox box) => box.SelectedItem as string ?? "";
     private static void Choices(ComboBox box, string[] items, string? selected = null)
@@ -523,7 +523,19 @@ public partial class MainWindow : Window
                 if(downloadAnimationActive||ActivityArrowOffset.HasAnimatedProperties)throw new InvalidOperationException("İndirme animasyonu durmadı.");
                 jobs.Clear(); RefreshQueue(); UpdateLayout();
             }
-            MediaKind.SelectedIndex=0; AddAndVerify();
+            MediaKind.SelectedIndex=0;
+            AudioNamingPicker.SelectedIndex=2; MetadataPicker.SelectedIndex=3;
+            if(AudioOptionsPanel.Visibility!=Visibility.Visible||VideoPanel.Visibility!=Visibility.Collapsed||
+                !DeveloperCredit.Text.Contains("Kerem Özmen")||!DeveloperCredit.Text.Contains("v1.8.3"))
+                throw new InvalidOperationException("Ses ayarları veya geliştirici bilgisi yanlış.");
+            AddAndVerify();
+            MediaKind.SelectedIndex=1;
+            if(AudioOptionsPanel.Visibility!=Visibility.Collapsed||VideoPanel.Visibility!=Visibility.Visible)
+                throw new InvalidOperationException("Video modunda ses dosyası ayarları gizlenmedi.");
+            MediaKind.SelectedIndex=0;
+            if(AudioOptionsPanel.Visibility!=Visibility.Visible||AudioNamingPicker.SelectedIndex!=2||MetadataPicker.SelectedIndex!=3)
+                throw new InvalidOperationException("Ses ayarları video modu sonrasında korunmadı.");
+            AudioNamingPicker.SelectedIndex=0;
             MediaKind.SelectedIndex=1;
             VideoPreset.SelectedIndex=0; AddAndVerify();
             for(int i=1;i<VideoPreset.Items.Count;i++)
