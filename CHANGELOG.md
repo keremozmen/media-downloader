@@ -1,5 +1,11 @@
 # Sürüm geçmişi
 
+## v1.3.0 — Ana pencerede şarkı arama
+- Üst arama çubuğu, YouTube küçük resimleri ve çoklu işaretleme ile kuyruğa ekleme.
+- Ayrı hak onay kutusu yerine sabit yetkili kullanım bilgisi.
+- Web ses dosyalarında video kimliği kaldırıldı; çakışmada numaralı ad, FFprobe doğrulaması ve eski dosya adlarını temizleme.
+- macOS v1.1.0 değişmedi.
+
 ## v1.2.0 — Windows şarkı araması
 - Uygulama içinde YouTube başlık/sanatçı araması, 15 sonuç, süre ve kanal bilgisi.
 - Ses biçimi/kalite seçimi, kaynak kontrolü, seçili tek parça için hemen başlatma, arama iptali.

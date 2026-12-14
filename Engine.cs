@@ -24,7 +24,7 @@ internal static class Engine
     }
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.2.0");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.3.0");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
     internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV" or "AVI" or "MPG";
@@ -49,7 +49,7 @@ internal static class Engine
             return (Path.Combine(Tools,"spotdl.exe"), new() {"download",job.Url,"--format",f,"--ffmpeg",Path.Combine(Tools,"ffmpeg.exe"),"--output","{artists} - {title}.{output-ext}","--overwrite","skip","--simple-tui","--print-errors","--bitrate",bitrate});
         }
         var a = new List<string> {"--ignore-config","--newline","--no-colors","--windows-filenames","--no-overwrites","--ffmpeg-location",Tools,
-            "--js-runtimes","deno:"+Path.Combine(Tools,"deno.exe"),"--paths",job.Folder,"-o","%(title).180B [%(id)s].%(ext)s",
+            "--js-runtimes","deno:"+Path.Combine(Tools,"deno.exe"),"--paths",job.Folder,"-o",IsVideo(job.Format)?"%(title).180B [%(id)s].%(ext)s":"%(title).180B.%(ext)s",
             "--no-simulate","--no-quiet","--progress","--output-na-placeholder","null",
             "--print","before_dl:BOXY_ITEM "+QueueProgress.YtItemTemplate,
             "--print","after_move:BOXY_FILE %(filepath)j",
@@ -218,9 +218,38 @@ internal static class Engine
             if(!Uri.TryCreate(item.Url,UriKind.Absolute,out var uri) || uri.Scheme is not ("http" or "https"))
                 throw new IOException("Kaynak bu öğenin geçerli bağlantısını bildirmedi.");
             if (job.Video!=null) { await RunEncodedVideoAsync(job,item.Url,log,token); return; }
+            if(!IsVideo(job.Format))
+            {
+                await DownloadNamedAudioAsync(job,item.Url,log,token);
+                return;
+            }
             var single=new Job(item.Url,job.Format,job.Quality,job.Folder,false){CookieFile=job.CookieFile};
             await DownloadWebFileAsync(single,log,token,false);
         });
+    }
+    private static async Task DownloadNamedAudioAsync(Job job,string url,Action<string> log,CancellationToken token)
+    {
+        string stage=Path.Combine(job.Folder,".media-audio-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(stage);
+        try
+        {
+            var single=new Job(url,job.Format,job.Quality,stage,false){CookieFile=job.CookieFile};
+            string source=await DownloadWebFileAsync(single,log,token,false);
+            if(!string.Equals(Path.GetDirectoryName(source),Path.GetFullPath(stage),StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Motor beklenmeyen bir dosya konumu bildirdi.");
+            if(!await ProbeAudioAsync(source,log,token))throw new IOException("Ses dosyası doğrulanamadı.");
+            string dest=WebAudioNames.MoveUnique(source,job.Folder,Path.GetFileName(source));
+            log("Dosya kaydedildi: "+Path.GetFileName(dest));
+        }
+        finally
+        {
+            try
+            {
+                if(!Directory.EnumerateFileSystemEntries(stage).Any())Directory.Delete(stage);
+                else log("Tamamlanmamış çalışma dosyaları korundu: "+stage);
+            }
+            catch{}
+        }
     }
     private static async Task<string> DownloadWebFileAsync(Job single,Action<string> log,CancellationToken token,bool intermediate)
     {

@@ -1,6 +1,6 @@
 # Media Downloader
 
-**Windows v1.2.0 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
+**Windows v1.3.0 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
 
 Yerel medya indirme ve dönüştürme uygulaması. .NET 10 WPF / Microsoft Fluent arayüzü, açık/koyu tema ve canlı işlem kuyruğu.
 
@@ -22,9 +22,9 @@ Sürüm sayfasındaki **MediaDownloader.exe** dosyasını indirip çalıştır. 
 - Mac ilk sürümünde Windows'a özel DPAPI oturum saklama, gelişmiş TV/codec profilleri, bağımsız Spotify yedek motoru, parça bazında doğrulama/kimlik indeksi ve otomatik eksik parça yeniden denemesi henüz yoktur. Spotify başarı sayısı motorun arşiv raporudur, dosya bazında bağımsız doğrulama değildir. Kaynak erişim hataları ve aynı başlıklı dosyalar sınırlama oluşturabilir.
 - Derleme: `xcrun swiftc -swift-version 5 -parse-as-library -O macOS/MediaDownloader.swift -o MediaDownloader`. GitHub Actions ayrı mimarilerde .app paketler, çevrimdışı argüman testini çalıştırır ve ZIP/SHA-256 oluşturur.
 
-## Windows: Şarkı ara ve indir
+## Windows: Şarkı araması ve çoklu seçim
 
-Bağlantılar bölümündeki **Şarkı ara ve indir** düğmesini aç. Sanatçı/şarkı adıyla YouTube üzerinde en fazla 15 sonucu listele; başlık, kanal ve süreyi karşılaştır. İstersen Kaynağı aç ile tarayıcıda doğrula. Format ve kaliteyi seç, indirme hakkın olduğunu onayla ve **Seç ve indir** düğmesine bas. Seçili tek parça mevcut kuyruğa eklenip hemen işlenir; diğer bekleyen işler başlamaz. Arama yalnızca metadata okur, oturum bilgisi kullanmaz. Arama sırasında motor gerekirse yüklenir, sonuçlar canlı erişime bağlıdır. Deezer doğrudan ses aktarımı bu sürümde yoktur.
+Ana pencerenin üstünde şarkı veya sanatçı adını yaz ve Enter'a bas. YouTube'dan en fazla 15 sonuç; video küçük resmi, kanal ve süre gösterilir. Birden fazla parçayı işaretle, **Seçilenleri kuyruğa ekle** düğmesine bas. Mevcut ses formatı, kalite ve klasör kullanılır (video seçiliyse MP3'e geçilir). İndirme ayrı Başlat düğmesiyle başlar. Sonuçlar gizlenip tekrar açılabilir. Arama oturum bilgisi kullanmaz; küçük resimler YouTube'dan alınır ve albüm kapağı olmak zorunda değildir. Yalnızca indirme hakkınız olan içeriklerde kullanın. Yeni web ses dosyaları video kimliği olmadan kaydedilir; aynı isim varsa numara eklenir. Tekrar indirilen aynı kaynak yeni bir numaralı dosya oluşturabilir. Mevcut dosyaların adlarını temizle düğmesi eski Spotify öneklerini ve web video kimliği son eklerini kaldırabilir; ses verisini değiştirmez. Deezer doğrudan ses aktarımı bu sürümde yoktur.
 
 ## Özellikler (Windows)
 

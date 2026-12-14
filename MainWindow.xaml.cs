@@ -1,5 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -284,9 +285,9 @@ public partial class MainWindow : Window
         {
             string path=Path.GetFullPath(Folder.Text.Trim());
             if(!Directory.Exists(path))throw new IOException("Klasör bulunamadı.");
-            if(MessageBox.Show(this,"Seçili klasördeki [Spotify kimliği] ile başlayan ses dosyalarının adları temizlenecek. Ses ve etiketler değişmez; aynı adlı dosyaların üzerine yazılmaz.",
+            if(MessageBox.Show(this,"Seçili klasördeki Spotify kimliğiyle başlayan veya YouTube video kimliğiyle biten ses dosyalarının adları temizlenecek. Ses ve etiketler değişmez; aynı adlı dosyaların üzerine yazılmaz.",
                 "Dosya adlarını temizle",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
-            int count=SpotifyFiles.CleanExisting(path);
+            int count=SpotifyFiles.CleanExisting(path)+WebAudioNames.CleanExisting(path);
             MessageBox.Show(this,$"{count} dosya yeniden adlandırıldı.","Dosya adları");
         }
         catch(Exception ex){Report(ex.Message);}
@@ -331,24 +332,107 @@ public partial class MainWindow : Window
             MessageBox.Show(this,ex.Message,"Kuyruğa eklenemedi",MessageBoxButton.OK,MessageBoxImage.Warning);
         }
     }
-    private async void OpenSongSearch(object sender,RoutedEventArgs e)
+    private IReadOnlyList<SongSearchResult> songResults=Array.Empty<SongSearchResult>();
+    private async void SearchSongs(object sender,RoutedEventArgs e)=>await SearchSongsInlineAsync();
+    private async void SongQueryKeyDown(object sender,System.Windows.Input.KeyEventArgs e)
+    {
+        if(e.Key!=System.Windows.Input.Key.Enter)return;
+        e.Handled=true;await SearchSongsInlineAsync();
+    }
+    private void SetSongResults(IReadOnlyList<SongSearchResult> values)
+    {
+        foreach(var result in songResults)result.PropertyChanged-=SongResultChanged;
+        songResults=values;
+        foreach(var result in songResults)result.PropertyChanged+=SongResultChanged;
+        SongResults.ItemsSource=songResults;
+        RefreshSongSelection();
+    }
+    private void SongResultChanged(object? sender,PropertyChangedEventArgs e)=>RefreshSongSelection();
+    private void RefreshSongSelection()
+    {
+        if(QueueSongsButton==null||SongSelectionCount==null||CheckAllSongsButton==null||UncheckAllSongsButton==null)return;
+        int n=songResults.Count(r=>r.IsChecked);
+        SongSelectionCount.Text=$"{n} seçili";
+        QueueSongsButton.IsEnabled=active==null&&n>0;
+        CheckAllSongsButton.IsEnabled=active==null&&songResults.Count>0;
+        UncheckAllSongsButton.IsEnabled=active==null&&n>0;
+    }
+    private void CheckAllSongs(object sender,RoutedEventArgs e)
+    { if(active==null)foreach(var result in songResults)result.IsChecked=true; }
+    private void UncheckAllSongs(object sender,RoutedEventArgs e)
+    { if(active==null)foreach(var result in songResults)result.IsChecked=false; }
+    private void ToggleSearchResults(object sender,RoutedEventArgs e)
+    {
+        bool show=SongResultsPanel.Visibility!=Visibility.Visible;
+        SongResultsPanel.Visibility=show?Visibility.Visible:Visibility.Collapsed;
+        ToggleSearchResultsButton.Content=show?"Gizle":"Sonuçlar";
+    }
+    private void PreviewSong(object sender,RoutedEventArgs e)
+    {
+        var item=SongResults.SelectedItem as SongSearchResult??songResults.FirstOrDefault(r=>r.IsChecked);
+        if(item==null)return;
+        try{Process.Start(new ProcessStartInfo(item.Url){UseShellExecute=true});}
+        catch(Exception ex){SongSearchStatus.Text=ex.Message;}
+    }
+    private async Task SearchSongsInlineAsync()
+    {
+        if(active!=null)return;
+        string query=SongQuery.Text.Trim();
+        if(query.Length<2){SongSearchStatus.Text="En az iki karakter yaz.";return;}
+        using var cts=new CancellationTokenSource();active=cts;Busy(true);
+        SetSongResults(Array.Empty<SongSearchResult>());
+        SongResultsPanel.Visibility=Visibility.Collapsed;
+        ToggleSearchResultsButton.Visibility=Visibility.Collapsed;
+        SongSearchStatus.Text="Aranıyor… (Durdur düğmesiyle iptal edebilirsin.)";
+        StatusText.Text="Şarkı aranıyor…";
+        try
+        {
+            var found=await Engine.SearchSongsAsync(query,line=>Dispatcher.InvokeAsync(()=>{
+                if(ReferenceEquals(active,cts))SongSearchStatus.Text=line;
+            }),cts.Token);
+            SetSongResults(found);
+            if(found.Count>0)
+            {
+                SongResultsPanel.Visibility=Visibility.Visible;
+                ToggleSearchResultsButton.Visibility=Visibility.Visible;
+                ToggleSearchResultsButton.Content="Gizle";
+                SongSearchStatus.Text=$"{found.Count} sonuç · İstediğin parçaları işaretle.";
+            }
+            else SongSearchStatus.Text="Sonuç bulunamadı.";
+            StatusText.Text="Arama tamamlandı";
+        }
+        catch(OperationCanceledException){SongSearchStatus.Text="Arama durduruldu.";StatusText.Text="Arama durduruldu";}
+        catch(Exception ex){SongSearchStatus.Text=ex.Message;StatusText.Text="Arama başarısız";}
+        finally{active=null;Busy(false);}
+    }
+    private void QueueSelectedSongs(object sender,RoutedEventArgs e)
     {
         if(active!=null)return;
         try
         {
+            var selected=songResults.Where(r=>r.IsChecked).ToArray();
+            if(selected.Length==0)return;
             if(string.IsNullOrWhiteSpace(Folder.Text))throw new ArgumentException("Önce kayıt klasörünü seç.");
             string folder=Path.GetFullPath(Folder.Text.Trim());
-            var dialog=new SongSearchWindow(folder,Pick(FormatPicker),Pick(QualityPicker)){Owner=this};
-            if(dialog.ShowDialog()!=true || dialog.SelectedResult is not SongSearchResult song)return;
-            var job=new Job(song.Url,dialog.AudioFormat,dialog.AudioQuality,folder,false);
-            Engine.Validate(job);
+            string format=Pick(FormatPicker),quality=Pick(QualityPicker);
+            if(Engine.IsVideo(format)||string.IsNullOrWhiteSpace(format))
+            {
+                MediaKind.SelectedIndex=0;FormatPicker.SelectedItem="MP3";
+                format="MP3";quality=Pick(QualityPicker);
+            }
+            if(string.IsNullOrWhiteSpace(quality))quality="En iyi";
+            var batch=selected.Where(song=>!jobs.Any(j=>j.Url==song.Url&&j.Format==format&&j.Quality==quality&&
+                j.Folder.Equals(folder,StringComparison.OrdinalIgnoreCase)&&!j.HasFailures))
+                .Select(song=>new Job(song.Url,format,quality,folder,false){CollectionTitle=song.Title}).ToArray();
+            foreach(var job in batch)Engine.Validate(job);
             Directory.CreateDirectory(folder);
-            job.CollectionTitle=song.Title;
-            jobs.Add(job);SaveFolder();RefreshQueue();
-            // A selected result starts its own single-track job. Existing queued jobs are not started.
-            await RunDownloadsAsync(new[]{job});
+            foreach(var job in batch)jobs.Add(job);
+            foreach(var song in selected)song.IsChecked=false;
+            SaveFolder();RefreshQueue();RefreshSongSelection();
+            SongSearchStatus.Text=$"{batch.Length} şarkı kuyruğa eklendi · {selected.Length-batch.Length} zaten kuyrukta.";
+            StatusText.Text=batch.Length+" şarkı kuyruğa eklendi.";
         }
-        catch(Exception ex){Report(ex.Message);MessageBox.Show(this,ex.Message,"Şarkı arama",MessageBoxButton.OK,MessageBoxImage.Warning);}
+        catch(Exception ex){SongSearchStatus.Text=ex.Message;Report(ex.Message);}
     }
     // Offline UI regression test: uses the real controls, AddJobs handler and WPF item layout.
     private void RunQueueSmokeTest()
@@ -473,10 +557,26 @@ public partial class MainWindow : Window
                 searchResults[1].Duration!="1:00:01" || searchResults[1].Channel!="Test" ||
                 SongSearchResult.Parse("{\"entries\":[]}").Count!=0)
                 throw new InvalidOperationException("Şarkı araması sonuç ayrıştırması başarısız.");
-            var searchWindow=new SongSearchWindow(folder,"MP4","720p");
-            if(searchWindow.AudioFormat!="MP3" || searchWindow.AudioQuality!="En iyi")
-                throw new InvalidOperationException("Şarkı araması varsayılan ses ayarları yanlış.");
-            searchWindow.Close();
+            if(searchResults[0].ThumbnailUrl!="https://i.ytimg.com/vi/AbCdEf123_-/mqdefault.jpg")
+                throw new InvalidOperationException("Küçük resim bağlantısı yanlış.");
+            Folder.Text=folder;MediaKind.SelectedIndex=0;FormatPicker.SelectedItem="MP3";
+            int oldCount=jobs.Count;
+            songResults=searchResults;searchResults[0].IsChecked=true;searchResults[1].IsChecked=true;
+            QueueSelectedSongs(this,new RoutedEventArgs());
+            if(jobs.Count!=oldCount+2 || jobs.Skip(oldCount).Any(j=>j.Format!="MP3"||j.Playlist||j.Status!="Bekliyor") ||
+                searchResults.Any(r=>r.IsChecked))
+                throw new InvalidOperationException("Çoklu şarkı seçimi kuyruğa eklenemedi.");
+            SetSongResults(Array.Empty<SongSearchResult>());
+            var (_,webArgs)=Engine.Command(new Job(searchResults[0].Url,"MP3","En iyi",folder,false));
+            if(webArgs[webArgs.IndexOf("-o")+1]!="%(title).180B.%(ext)s")
+                throw new InvalidOperationException("Ses dosyası adında video kimliği kaldı.");
+            string webOld=Path.Combine(naming,"Artist - Video [AbCdEf123_-].mp3");
+            File.WriteAllText(webOld,"web");
+            File.WriteAllText(Path.Combine(naming,"Artist - Video.mp3"),"keep-web");
+            if(WebAudioNames.CleanExisting(naming)!=1||File.Exists(webOld)||
+                File.ReadAllText(Path.Combine(naming,"Artist - Video (2).mp3"))!="web"||
+                File.ReadAllText(Path.Combine(naming,"Artist - Video.mp3"))!="keep-web")
+                throw new InvalidOperationException("Web dosya adı temizliği başarısız.");
             var retryArgs=Engine.RetrySpotifyArgs(one,"input.spotdl","s","e","a",2);
             if(retryArgs[1]!="input.spotdl" || retryArgs[retryArgs.IndexOf("--threads")+1]!="1" ||
                retryArgs[retryArgs.IndexOf("--audio")+1]!="youtube")
@@ -527,6 +627,7 @@ public partial class MainWindow : Window
     private void Busy(bool state)
     {
         AddButton.IsEnabled = RemoveButton.IsEnabled = ClearButton.IsEnabled = UpdateButton.IsEnabled = SongSearchButton.IsEnabled = !state;
+        SongQuery.IsEnabled=!state;SongResults.IsEnabled=!state;RefreshSongSelection();
         StopButton.IsEnabled = state;
         RefreshQueue();
     }

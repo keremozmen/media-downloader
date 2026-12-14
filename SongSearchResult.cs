@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.ComponentModel;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -8,8 +9,16 @@ namespace MediaDownloader;
 
 // Search metadata is untrusted: build links only from valid YouTube IDs,
 // never execute arbitrary URLs supplied in search results.
-internal sealed record SongSearchResult(string Id,string Title,string Channel,string Duration)
+internal sealed record SongSearchResult(string Id,string Title,string Channel,string Duration):INotifyPropertyChanged
 {
+    private bool isChecked;
+    public bool IsChecked
+    {
+        get=>isChecked;
+        set{if(value==isChecked)return;isChecked=value;PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(nameof(IsChecked)));}
+    }
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public string ThumbnailUrl => "https://i.ytimg.com/vi/"+Id+"/mqdefault.jpg";
     public string Url => "https://www.youtube.com/watch?v="+Id;
     internal static IReadOnlyList<SongSearchResult> Parse(string json)
     {
