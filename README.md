@@ -1,6 +1,6 @@
 # Media Downloader
 
-**Windows v1.8.0 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
+**Windows v1.8.1 · Windows 10/11 x64 · macOS v1.1.0 (Apple Silicon ve Intel) · Türkçe**
 
 Yerel medya indirme ve dönüştürme uygulaması. .NET 10 WPF / Microsoft Fluent arayüzü, açık/koyu tema ve canlı işlem kuyruğu.
 
@@ -51,6 +51,8 @@ Web sesleri ve YouTube araması için spotDL metadata sorgusu artık varsayılan
 MusicBrainz 503/429 yanıtında sunucu bekleme süresine uyan en fazla bir kısa tekrar yapılır; servis uzun bekleme isterse sonraki katalog istekleri de ertelenir. Önceki sürümlerde oluşturulan yerel kapak arşivi korunur; ana ekrandaki manuel kapak onarım düğmesi kaldırılmıştır. Arşiv yalnızca bilgisayarınızda tutulur; otomatik çevrimiçi eşleşme her şarkıda garanti değildir.
 
 ## Performans ve Windows arayüzü
+
+v1.8.1: Sol ayar paneli kapalı seçim kutuları ve metin alanları üzerinde de aynı kaydırma davranışını kullanır; açık seçim listelerinin kendi kaydırması korunur. Bilinen sanatçı adı video başlığında tekrar ediyorsa iki nokta, tire veya boşlukla ayrılmış önek temizlenir. Normal başlık içindeki iki nokta katalog sorgusunda boşluğa dönüştürülür; URL ve kaynak direktifleri reddedilir. Orijinal başlık isimlendirme modu korunur.
 
 Arama kuyruğunda ardışık en fazla beş uygun parçanın spotDL metadata sorgusu tek süreçte hazırlanır. İlk ses aktarımıyla eşzamanlı başlar; her sonuç gerçek dosyanın sanatçı, başlık, albüm ve süresine göre tekrar doğrulanır. Toplu sorgu eksikse gerektiğinde tek parça sorgusu kullanılır. İndirme iptalinde metadata süreci de durur; katalog çıktısı oturum bitince silinir. Hız artışı ağ ve servis durumuna bağlıdır. Başlık yanındaki kompakt ilerleme göstergesi ve hareketli indirme oku yalnızca indirme sürecinde animasyon gösterir (Windows animasyon tercihi dikkate alınır). Liste kaydırmaları piksel bazlıdır; log paneli kapalıyken metin kontrolü güncellenmez. Kapak ekle/düzelt ve eski dosya adı temizleme düğmeleri ana ekrandan kaldırıldı.
 

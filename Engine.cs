@@ -24,7 +24,7 @@ internal static class Engine
     }
     private static readonly string Tools = Path.Combine(Root, "tools");
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
-    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.8.0");
+    static Engine() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("MediaDownloader/1.8.1");
     internal static bool IsSpotify(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) &&
         (u.Host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) || u.Host.Equals("spotify.link", StringComparison.OrdinalIgnoreCase));
     internal static bool IsVideo(string format) => format is "MP4" or "MKV" or "WEBM" or "MOV" or "AVI" or "MPG";
@@ -374,7 +374,8 @@ internal static class Engine
     private static async Task<JsonElement?> LookupSpotdlCatalogAsync(Job job,AudioMetadata tags,double seconds,string stage,Action<string> log,CancellationToken token)
     {
         string? query=SpotdlCatalog.Query(tags);
-        if(query==null||seconds<=0){log("spotDL: doğrulanabilir sanatçı, başlık veya süre yok.");return null;}
+        if(!double.IsFinite(seconds)||seconds<=0){log("spotDL: ses dosyasının süresi doğrulanamadı.");return null;}
+        if(query==null){log("spotDL: sanatçı veya başlık güvenli bir katalog sorgusuna dönüştürülemedi.");return null;}
         try
         {
             var prefetched=job.PrefetchedCatalog;

@@ -31,7 +31,7 @@
     <Image Source="Assets/MediaDownloader.ico" Width="54" Height="54" Margin="0,0,13,0" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Media Downloader logosu"/>
     <StackPanel>
      <TextBlock Text="Media Downloader" FontWeight="SemiBold" FontSize="27"/>
-     <TextBlock Text="MEDYA İNDİRME MERKEZİ  ·  v1.8.0" Style="{StaticResource Muted}"/>
+     <TextBlock Text="MEDYA İNDİRME MERKEZİ  ·  v1.8.1" Style="{StaticResource Muted}"/>
     </StackPanel>
    </StackPanel>
    <Border x:Name="ActivityBubble" Grid.Column="1" Visibility="Collapsed" CornerRadius="8" BorderThickness="1"
@@ -98,7 +98,6 @@
       <TextBlock x:Name="SongSelectionCount" Text="0 seçili" VerticalAlignment="Center" Margin="12,0"/>
       <Button x:Name="QueueSongsButton" Content="Seçilenleri kuyruğa ekle" IsEnabled="False" Click="QueueSelectedSongs" Padding="14,7" FontWeight="SemiBold" Background="#1769D2" Foreground="White"/>
      </WrapPanel>
-     <TextBlock Text="Seçili ses formatı, kalite ve kayıt klasörü kullanılır. Yalnızca indirme hakkınız olan içeriklerde kullanın." Style="{StaticResource Muted}" Margin="0,5,0,0"/>
     </StackPanel>
    </StackPanel>
   </Border>

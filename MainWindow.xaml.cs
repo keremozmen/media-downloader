@@ -699,6 +699,29 @@ public partial class MainWindow : Window
                     fromVideo.FileName(AudioNaming.SourceTitle,".mp3")!="Olası - Yine Sev Beni (Official Audio).mp3")
                     throw new InvalidOperationException("Video başlığı ayrıştırma testi başarısız.");
             }
+            using(var colonTitle=System.Text.Json.JsonDocument.Parse("""
+                {"title":"Example Band: Example Song (Official Music Video)","channel":"Example Band"}
+                """))
+            {
+                var normalized=AudioMetadata.FromWeb(colonTitle.RootElement,"fallback");
+                if(normalized.Artist!="Example Band"||normalized.Title!="Example Song"||
+                    SpotdlCatalog.Query(normalized)!="Example Band - Example Song"||
+                    normalized.FileName(AudioNaming.ArtistTitle,".mp3")!="Example Band - Example Song.mp3"||
+                    normalized.SourceTitle!="Example Band: Example Song (Official Music Video)")
+                    throw new InvalidOperationException("İki noktalı video başlığı testi başarısız.");
+            }
+            using(var spacedTitle=System.Text.Json.JsonDocument.Parse("""
+                {"title":"Example Band Example Song (Official Music Video)","channel":"Example Band"}
+                """))
+            {
+                if(AudioMetadata.FromWeb(spacedTitle.RootElement,"fallback").Title!="Example Song")
+                    throw new InvalidOperationException("Ayraçsız sanatçı başlığı testi başarısız.");
+            }
+            if(SpotdlCatalog.Query(original with {Title="Track: Part II"})!="Artist - Track Part II"||
+                SpotdlCatalog.Query(original with {Title="spotify:track:example"})!=null||
+                AudioMetadata.StripArtistPrefix("Artistical Song","Artist",true)!="Artistical Song"||
+                AudioMetadata.StripArtistPrefix("Artist Song","Artist",false)!="Artist Song")
+                throw new InvalidOperationException("Katalog sorgusu ve başlık güvenliği testi başarısız.");
             var batchArgs=SpotdlCatalog.SaveArgs(new[]{"Artist - Track","Other - Song"},"out.spotdl","ffmpeg.exe");
             if(batchArgs[0]!="save"||batchArgs[1]!="Artist - Track"||batchArgs[2]!="Other - Song"||
                 batchArgs.Count(a=>a=="--save-file")!=1||batchArgs.Contains("--preload")||
@@ -820,18 +843,21 @@ public partial class MainWindow : Window
     private void GentleScroll(object sender,System.Windows.Input.MouseWheelEventArgs e)
     {
         if(sender is not DependencyObject root||e.Delta==0)return;
-        // Leave editable text boxes and dropdowns inside the options pane to their own controls.
+        // Keep a single vertical scrolling owner for the settings pane. Closed
+        // combo boxes and text fields must not consume touchpad wheel events.
+        // An open dropdown retains its normal scrolling behavior.
         if(sender==OptionsScroll)
         {
             for(DependencyObject? node=e.OriginalSource as DependencyObject;node!=null&&node!=root;)
             {
-                if(node is ComboBox||node is TextBox)return;
+                if(node is ComboBox { IsDropDownOpen:true })return;
                 node=node is FrameworkContentElement f?f.Parent:
                     node is System.Windows.Media.Visual?System.Windows.Media.VisualTreeHelper.GetParent(node):null;
             }
         }
         var viewer=FindScrollViewer(root);
-        if(viewer==null||viewer.ScrollableHeight<=0)return;
+        if(viewer==null)return;
+        if(viewer.ScrollableHeight<=0){if(sender==OptionsScroll)e.Handled=true;return;}
         var state=scrollStates.GetOrCreateValue(viewer);
         long now=Environment.TickCount64;
         if(now-state.Last>160)state.Target=viewer.VerticalOffset;

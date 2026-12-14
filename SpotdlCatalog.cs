@@ -19,9 +19,12 @@ internal static class SpotdlCatalog
         if(string.IsNullOrWhiteSpace(tags.Artist)||tags.Artist=="Bilinmeyen sanatçı"||string.IsNullOrWhiteSpace(tags.Title))return null;
         string q=tags.Artist.Trim()+" - "+AudioMetadata.CleanWebTitle(tags.Title);
         // Do not interpret untrusted media tags as links, options, files or spotDL directives.
-        if(q.Length>350||q.StartsWith('-')||q.Any(char.IsControl)||q.Contains('|')||q.Contains(':')||
-            q.Contains('/')||q.Contains('\\')||q.Contains(".spotdl",StringComparison.OrdinalIgnoreCase))return null;
-        return q;
+        if(q.Length>350||q.StartsWith('-')||q.Any(char.IsControl)||q.Contains('|')||
+            q.Contains('/')||q.Contains('\\')||q.Contains(".spotdl",StringComparison.OrdinalIgnoreCase)||
+            Regex.IsMatch(q,@"\b(?:https?|file|spotify|ytsearch|ytmusic|soundcloud):",RegexOptions.IgnoreCase))return null;
+        // A colon in an ordinary song title is punctuation, not a source directive.
+        // Pass only a plain text search query, never arbitrary links or options.
+        return Regex.Replace(q.Replace(':',' ').Replace('：',' '),@"\s+"," ").Trim();
     }
     internal static List<string> SaveArgs(string query,string output,string ffmpeg)=>SaveArgs(new[]{query},output,ffmpeg);
     internal static List<string> SaveArgs(IEnumerable<string> queries,string output,string ffmpeg)

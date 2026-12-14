@@ -1,5 +1,11 @@
 # Sürüm geçmişi
 
+## v1.8.1 — Başlık ve sol panel düzeltmesi
+- Bilinen sanatçı önekleri ve iki noktalı video başlıklarının normalleştirilmesi; katalog sorgusu ve süre hataları ayrı loglanır.
+- Sol panelde kapalı seçim kutuları ve metin alanları üstünde tek tip piksel kaydırması.
+- Arama sonucundaki açıklama satırı kaldırıldı; kullanım koşulları README'de korunur.
+- Mac değişmedi.
+
 ## v1.8.0 — Metadata performansı ve kompakt arayüz
 - Arama kuyruğunda beş parçaya kadar tek spotDL metadata-only süreci, ses aktarımıyla eşzamanlı; parça bazında doğrulama korunur.
 - Başlık yanında kompakt ilerleme ve hareketli indirme oku; piksel bazlı kaydırma.

@@ -58,9 +58,19 @@ internal sealed record AudioMetadata(string Artist,string Title,string SourceTit
             artist=Regex.Replace(artist.Trim(),@"\s+-\s+Topic$","",RegexOptions.IgnoreCase);
         artist=string.IsNullOrWhiteSpace(artist)||artist=="—"?"Bilinmeyen sanatçı":artist;
         title??=raw;
-        if(title.StartsWith(artist+" - ",StringComparison.OrdinalIgnoreCase))
-            title=title[(artist.Length+3)..].Trim();
+        // Strip a repeated, independently known artist prefix, including the common
+        // colon-separated video heading. Do not guess an artist from an arbitrary title.
+        title=StripArtistPrefix(title,artist,Field(data,"track")==null||title==raw);
         return new AudioMetadata(artist,CleanWebTitle(string.IsNullOrWhiteSpace(title)?raw:title),raw,Field(data,"album"));
+    }
+    internal static string StripArtistPrefix(string title,string artist,bool allowSpace)
+    {
+        if(string.IsNullOrWhiteSpace(artist)||artist=="Bilinmeyen sanatçı")return title;
+        string separator=allowSpace?@"(?:\s*[:：]\s*|\s+[-–—]\s+|\s+)":@"(?:\s*[:：]\s*|\s+[-–—]\s+)";
+        var match=Regex.Match(title.Trim(),@"^"+Regex.Escape(artist)+separator+@"(?<title>.+)$",
+            RegexOptions.IgnoreCase|RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(100));
+        return match.Success&&!string.IsNullOrWhiteSpace(match.Groups["title"].Value)?
+            match.Groups["title"].Value.Trim():title;
     }
     internal static AudioMetadata FromSpotify(JsonElement data,string fallback)
     {
