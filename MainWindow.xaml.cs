@@ -736,6 +736,19 @@ public partial class MainWindow : Window
                 AudioMetadata.CleanWebTitle("Track (Acoustic)")!="Track (Acoustic)"||
                 SpotdlCatalog.Select(spotCatalog,original with {Title="Track (Official Audio)"},181)==null)
                 throw new InvalidOperationException("Video etiketi veya müzikal sürüm ayrımı başarısız.");
+            string remastered=spotCatalog.Replace("\"name\":\"Track\"","\"name\":\"Track - Remastered 2021\"")
+                .Replace("\"album_name\":\"Album\"","\"album_name\":\"Album (Remastered)\"");
+            var edition=SpotdlCatalog.Choose(remastered,original with {Album="Album"},181);
+            if(edition==null||!edition.CoverOnly||
+                SpotdlCatalog.Choose(remastered,original,190)!=null||
+                SpotdlCatalog.Choose(remastered,original with {Title="Track (Live)"},181)!=null||
+                SpotdlCatalog.Choose(remastered.Replace("Remastered 2021","Remix"),original,181)!=null||
+                SpotdlCatalog.Choose(spotCatalog,original,181)?.CoverOnly!=false)
+                throw new InvalidOperationException("Remaster kapak eşleştirme testi başarısız.");
+            var diagnostics=new List<string>();
+            if(SpotdlCatalog.Choose(spotCatalog,original,200,diagnostics.Add)!=null||
+                !diagnostics.Any(x=>x.Contains("süre")&&x.Contains("200")))
+                throw new InvalidOperationException("Metadata aday tanılama testi başarısız.");
             var exact=SpotdlCatalog.Select(spotCatalog,original,181);
             if(exact==null||SpotdlCatalog.Apply(original,exact.Value).Album!="Album"||
                 SpotdlCatalog.Select(spotCatalog,original,190)!=null||

@@ -1,5 +1,10 @@
 # Sürüm geçmişi
 
+## v1.8.2 — Metadata aday tanılaması
+- Tam kayıt eşleşmesi öncelikli; tekil, süre ve sanatçı doğrulamalı remaster adayında yalnızca kapak geri dönüşü.
+- Katalog adaylarının başlık, albüm ve süre farkları loglanır; kaynak etiketleri korunur.
+- Çevrimdışı regresyon testleri eklendi. Mac değişmedi.
+
 ## v1.8.1 — Başlık ve sol panel düzeltmesi
 - Bilinen sanatçı önekleri ve iki noktalı video başlıklarının normalleştirilmesi; katalog sorgusu ve süre hataları ayrı loglanır.
 - Sol panelde kapalı seçim kutuları ve metin alanları üstünde tek tip piksel kaydırması.

@@ -11,6 +11,8 @@ namespace MediaDownloader;
 
 internal sealed record CatalogPrefetch(string Query,Task<string?> Result,int QueryCount);
 
+internal sealed record CatalogChoice(JsonElement Track,bool CoverOnly);
+
 internal static class SpotdlCatalog
 {
     private static string Norm(string s)=>Regex.Replace(s.Normalize(NormalizationForm.FormKC).ToUpperInvariant(),@"[^\p{L}\p{N}]+"," ").Trim();
@@ -35,25 +37,69 @@ internal static class SpotdlCatalog
             "--headless","--simple-tui","--lyrics"});
         return args;
     }
-    internal static JsonElement? Select(string json,AudioMetadata tags,double seconds)
+    private static string WithoutRemaster(string value)
+    {
+        // Only a mastering edition, never a live, remix, acoustic, demo or speed variant.
+        const string label=@"(?:(?:19|20)\d{2}\s+)?remaster(?:ed)?(?:\s+(?:19|20)\d{2})?";
+        return Regex.Replace(value.Trim(),@"\s*(?:\(\s*"+label+@"\s*\)|\[\s*"+label+@"\s*\]|\s+[-–—]\s+"+label+@")\s*$",
+            "",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant).Trim();
+    }
+    private static double Duration(JsonElement track)=>
+        double.TryParse(QueueProgress.Str(track,"duration"),NumberStyles.Float,CultureInfo.InvariantCulture,out double d)&&
+            double.IsFinite(d)&&d>0?d:0;
+    internal static CatalogChoice? Choose(string json,AudioMetadata tags,double seconds,Action<string>? diagnostic=null,bool allowCoverEdition=true)
     {
         if(!double.IsFinite(seconds)||seconds<=0)return null;
         using var doc=JsonDocument.Parse(json);
-        if(doc.RootElement.ValueKind!=JsonValueKind.Array)return null;
-        var matches=doc.RootElement.EnumerateArray().Where(t=>
+        if(doc.RootElement.ValueKind!=JsonValueKind.Array){diagnostic?.Invoke("spotDL: katalog çıktısı liste değil.");return null;}
+        string title=AudioMetadata.CleanWebTitle(tags.Title);
+        var exact=new List<JsonElement>();
+        var editions=new List<JsonElement>();
+        int count=0;
+        foreach(var track in doc.RootElement.EnumerateArray())
         {
-            if(t.ValueKind!=JsonValueKind.Object)return false;
-            string? url=QueueProgress.Str(t,"url");
-            if(url==null||!Engine.IsSpotifyTrack(url))return false;
-            var candidate=AudioMetadata.FromSpotify(t,"");
-            if(Norm(candidate.Artist)!=Norm(tags.Artist)||Norm(candidate.Title)!=Norm(AudioMetadata.CleanWebTitle(tags.Title)))return false;
-            if(!string.IsNullOrWhiteSpace(tags.Album)&&!string.IsNullOrWhiteSpace(candidate.Album)&&
-                Norm(candidate.Album)!=Norm(tags.Album))return false;
-            return double.TryParse(QueueProgress.Str(t,"duration"),NumberStyles.Float,CultureInfo.InvariantCulture,out double length)
-                &&double.IsFinite(length)&&length>0&&Math.Abs(length-seconds)<=5;
-        }).GroupBy(t=>Engine.SpotifyId(QueueProgress.Str(t,"url")),StringComparer.Ordinal).Select(g=>g.First()).ToArray();
-        return matches.Length==1?matches[0].Clone():null;
+            if(track.ValueKind!=JsonValueKind.Object)continue;
+            string? url=QueueProgress.Str(track,"url");
+            if(url==null||!Engine.IsSpotifyTrack(url))continue;
+            var candidate=AudioMetadata.FromSpotify(track,"");
+            double length=Duration(track);
+            bool artist=Norm(candidate.Artist)==Norm(tags.Artist);
+            bool duration=length>0&&Math.Abs(length-seconds)<=5;
+            bool name=Norm(candidate.Title)==Norm(title);
+            bool album=string.IsNullOrWhiteSpace(tags.Album)||string.IsNullOrWhiteSpace(candidate.Album)||Norm(candidate.Album)==Norm(tags.Album);
+            bool baseName=Norm(WithoutRemaster(candidate.Title))==Norm(title);
+            bool baseAlbum=album||(!string.IsNullOrWhiteSpace(candidate.Album)&&Norm(WithoutRemaster(candidate.Album))==Norm(tags.Album!));
+            // Prefer the exact recording. A uniquely matching remaster may supply
+            // cover art only for an unqualified source title; never copy its ISRC/date.
+            bool sourceUnqualified=Norm(WithoutRemaster(title))==Norm(title);
+            bool edition=(candidate.Title!=WithoutRemaster(candidate.Title)||
+                (!string.IsNullOrWhiteSpace(candidate.Album)&&candidate.Album!=WithoutRemaster(candidate.Album)));
+            if(artist&&duration&&name&&album)exact.Add(track.Clone());
+            else if(allowCoverEdition&&artist&&duration&&sourceUnqualified&&baseName&&baseAlbum&&edition&&
+                !string.IsNullOrWhiteSpace(QueueProgress.Str(track,"cover_url")))
+                editions.Add(track.Clone());
+            if(count++<5)
+            {
+                var reasons=new List<string>();
+                if(!artist)reasons.Add("sanatçı");
+                if(!name)reasons.Add("başlık");
+                if(!album)reasons.Add("albüm");
+                if(!duration)reasons.Add("süre");
+                diagnostic?.Invoke($"spotDL aday: {candidate.Artist} - {candidate.Title} | albüm: {candidate.Album??"?"} | süre: {length:0.#} sn / dosya {seconds:0.#} sn | "+
+                    (reasons.Count==0?"tam eşleşme":string.Join(", ",reasons)+" farklı"));
+            }
+        }
+        JsonElement[] Unique(List<JsonElement> rows)=>rows.GroupBy(t=>Engine.SpotifyId(QueueProgress.Str(t,"url")),StringComparer.Ordinal).Select(g=>g.First()).ToArray();
+        var strict=Unique(exact);
+        if(strict.Length==1)return new CatalogChoice(strict[0],false);
+        if(strict.Length>1){diagnostic?.Invoke("spotDL: birden fazla tam eşleşme; otomatik seçim yapılmadı.");return null;}
+        var compatible=Unique(editions);
+        if(compatible.Length==1)return new CatalogChoice(compatible[0],true);
+        if(compatible.Length>1)diagnostic?.Invoke("spotDL: birden fazla remaster adayı; otomatik kapak seçilmedi.");
+        if(count==0)diagnostic?.Invoke("spotDL: geçerli Spotify parça adayı dönmedi.");
+        return null;
     }
+    internal static JsonElement? Select(string json,AudioMetadata tags,double seconds)=>Choose(json,tags,seconds,null,false)?.Track;
     internal static AudioMetadata Apply(AudioMetadata original,JsonElement track)
     {
         var found=AudioMetadata.FromSpotify(track,original.Title);
